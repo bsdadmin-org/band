@@ -1,0 +1,77 @@
+#!/bin/sh
+# Stand-in for pfctl(8) in tests. Records every call in $BAND_FAKE/pfctl.log
+# and keeps anchors and tables as files under $BAND_FAKE/pf. Like pf, it
+# expands { tcp udp } and port lists into one rule per protocol and port.
+# The band-api anchor's rules are kept as loaded, without the tables.
+d=${BAND_FAKE:?BAND_FAKE is not set}/pf
+mkdir -p "$d"
+printf '%s\n' "$*" >> "$BAND_FAKE/pfctl.log"
+# a file "fail" holding text makes every call containing that text fail
+if [ -s "$BAND_FAKE/fail" ]; then
+  f=$(cat "$BAND_FAKE/fail")
+  case "$*" in *"$f"*) echo "pfctl: simulated failure" >&2; exit 1;; esac
+fi
+anchor=main; table=""; op=""; show=""; flush=""; load=""; kill=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -q) ;;
+    -a) shift; anchor=$(printf '%s' "$1" | tr / _) ;;
+    -t) shift; table=$1 ;;
+    -T) shift; op=$1; shift; break ;;
+    -s) shift; show=$1 ;;
+    -F) shift; flush=$1 ;;
+    -f) shift; load=$1 ;;
+    -k) shift; kill=$1 ;;
+  esac
+  shift
+done
+case "$op" in
+  add)
+    for ip in "$@"; do grep -qxF "$ip" "$d/$anchor.$table" 2>/dev/null || printf '%s\n' "$ip" >> "$d/$anchor.$table"; done
+    exit 0 ;;
+  delete)
+    for ip in "$@"; do
+      if [ -f "$d/$anchor.$table" ]; then grep -vxF "$ip" "$d/$anchor.$table" > "$d/tmp.$$" || true; mv "$d/tmp.$$" "$d/$anchor.$table"; fi
+    done
+    exit 0 ;;
+  show) cat "$d/$anchor.$table" 2>/dev/null; exit 0 ;;
+esac
+if [ -n "$flush" ]; then
+  case "$flush" in
+    rules) rm -f "$d/$anchor.rules" ;;
+    Tables) rm -f "$d/$anchor".banned ;;
+  esac
+  exit 0
+fi
+if [ -n "$load" ] && [ "$anchor" = band-api ]; then
+  grep -v '^table' > "$d/$anchor.rules"
+  exit 0
+fi
+if [ -n "$load" ]; then
+  awk '/^block/ {
+         line=$0; protos=""; ports=""
+         if (match(line, /proto \{ [^}]* \}/)) { p=substr(line, RSTART+8, RLENGTH-10); protos=p; sub(/proto \{ [^}]* \}/, "proto %P", line) }
+         else if (match(line, /proto [a-z]+/)) { protos=substr(line, RSTART+6, RLENGTH-6); sub(/proto [a-z]+/, "proto %P", line) }
+         if (match(line, /port \{ [^}]* \}/)) { ports=substr(line, RSTART+7, RLENGTH-9); sub(/port \{ [^}]* \}/, "port = %Q", line) }
+         np=split(protos, P, " "); if (np == 0) { np=1; P[1]="" }
+         nq=split(ports, Q, ", "); if (nq == 0) { nq=1; Q[1]="" }
+         for (i=1; i<=np; i++) for (j=1; j<=nq; j++) {
+           r=line; gsub(/%P/, P[i], r); q=Q[j]; if (q ~ /:/) { sub(/port = %Q/, "port " q, r) } else gsub(/%Q/, q, r)
+           sub(/from <banned>/, "from <banned> to any", r); sub(/to any to any/, "to any", r); print r
+         }
+       }' > "$d/$anchor.rules"
+  [ -n "$FAKE_PFCTL_NOBLOCK" ] && : > "$d/$anchor.rules"
+  exit 0
+fi
+[ -n "$kill" ] && exit 0
+case "$show" in
+  rules)
+    if [ "$anchor" = main ]; then
+      [ -z "$FAKE_PFCTL_NOAPI" ] && echo 'anchor "band-api" all'
+      [ -z "$FAKE_PFCTL_NOANCHOR" ] && echo 'anchor "band/*" all'
+    else cat "$d/$anchor.rules" 2>/dev/null; fi ;;
+  Anchors)
+    for f in "$d"/band_*.rules; do [ -f "$f" ] || continue; n=${f##*/band_}; echo "  band/${n%.rules}"; done ;;
+  info) echo "Status: Enabled for 0 days 00:00:01           Debug: Urgent" ;;
+esac
+exit 0

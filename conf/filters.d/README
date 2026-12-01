@@ -1,0 +1,47 @@
+# filters.d - library of named regex filters, one file per program
+#
+# band reads every *.conf file in this directory, in alphabetical order.
+# Other files (this README, *.sample, editor backups) are ignored. A filter
+# name may be defined only once across all the files. Filters do nothing
+# until a rule uses them (rules.d/), so unused files can stay.
+#
+# The files here are shipped with band and replaced on upgrade when you
+# have not changed them; do not edit them. Put filters of your own in
+# local.conf here, which band does not ship.
+#
+# A filter is written:
+#
+#   filter NAME {
+#       pattern 'REGEX';
+#       capture 'REGEX';      # optional
+#       vars    NAME ...;     # only when pattern has {NAME} placeholders
+#   }
+#
+#   pattern  fast first-pass regex, tested against every line
+#   capture  second-pass regex, run only when pattern matches; its named
+#            groups become {template} variables for actions
+#   vars     {placeholders} in pattern that each rule must supply; it must
+#            list exactly the placeholders the pattern uses
+#
+# Every filter used by a rule must yield an (?P<ip>...) group.
+#
+# Write regexes in 'single quotes': nothing inside them is an escape, so
+# \d, \[ and \. reach the regex engine as written. A regex that contains a
+# single quote goes in "double quotes", where only \" and \\ are escapes.
+# Regexes use Go RE2 syntax: https://github.com/google/re2/wiki/Syntax
+#
+# ── Capturing the right IP ───────────────────────────────────────────────────
+# Log lines often contain text the client chose: a username, a URL, a
+# header. An attacker can put a fake address in that text, e.g. the
+# username "x from 10.0.0.1 port 22", to get someone else banned. Each
+# capture is written so it can only take the address the server
+# itself logged. The filters in these files use one of three methods:
+#   - anchored to the start or end of the line (sshd, nginx, FreeSWITCH,
+#     ISPConfig, Roundcube, MySQL), or
+#   - "^.*" in front, which takes the LAST occurrence, when everything after
+#     it is written by the server (Dovecot's rip=), or
+#   - the first occurrence, when the address comes before any client text
+#     (Postfix).
+# Keep this in mind when writing your own filters.
+#
+# Example lines are from FreeBSD 15 with the software's default log format.

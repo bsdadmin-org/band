@@ -1,0 +1,374 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 The band authors
+.\"
+.Dd December 1, 2026
+.Dt BAND.CONF 5
+.Os
+.Sh NAME
+.Nm band.conf ,
+.Nm logs.conf ,
+.Nm actions.conf ,
+.Nm rules.local
+.Nd band configuration files
+.Sh DESCRIPTION
+.Xr band 8
+reads its configuration from
+.Pa /usr/local/etc/band :
+.Bl -tag -width "actions.conf"
+.It Pa band.conf
+global settings
+.It Pa logs.conf
+the log files rules can read
+.It Pa actions.conf
+the actions rules can run
+.It Pa filters.d/*.conf
+the filters: regular expressions that recognize log lines
+.It Pa rules.d/*.conf
+the rules: a log, filters, a rate limit and actions
+.It Pa rules.local
+the rules that run, and changes to their settings
+.El
+.Pp
+.Pa band.conf ,
+.Pa logs.conf ,
+.Pa actions.conf
+and
+.Pa rules.local
+are yours to edit; each has a
+.Pa .sample
+beside it with the shipped version.
+The files in
+.Pa filters.d
+and
+.Pa rules.d
+are shipped with
+.Nm band
+and replaced on upgrade: change a shipped rule with an override in
+.Pa rules.local ,
+and put filters and rules of your own in
+.Pa filters.d/local.conf
+and
+.Pa rules.d/local.conf .
+.Pp
+Every file is checked when
+.Nm band
+starts or runs
+.Fl t :
+a mistake stops it, with the file, the line and what is allowed there.
+.Sh SYNTAX
+All the files use one syntax.
+A directive is a name, its arguments, then
+.Ql \&;
+or a block of directives in braces:
+.Bd -literal -offset indent
+# a comment
+listen 127.0.0.1 18080;
+email {
+    to admin@example.com;
+}
+.Ed
+.Pp
+An argument is a bare word (a name, number, path, address or duration),
+a
+.Ql \&"string\&"
+in which only
+.Ql \e\&"
+and
+.Ql \e\e
+are escapes and which may span lines, or a
+.Ql 'literal string'
+with no escapes at all, which is how regular expressions are written.
+.Ql name=value ,
+with no spaces around
+.Ql = ,
+sets a filter variable.
+.Ql #
+starts a comment, outside quotes.
+.Pp
+A duration is a number of seconds, or a number followed by
+.Ql s ,
+.Ql m ,
+.Ql h
+or
+.Ql d ,
+such as
+.Ql 90s ,
+.Ql 5m ,
+.Ql 12h
+or
+.Ql 7d .
+Addresses are IPv4 or IPv6; a network is written
+.Ar address Ns / Ns Ar length .
+.Sh BAND.CONF
+.Bl -tag -width Ds
+.It Ic listen Ar address port Oo Cm tls Oc Op Cm allow Ar network ...
+Where the REST API listens; may be given more than once, and at least
+once.
+With
+.Cm tls ,
+the listener serves HTTPS with the certificate of the
+.Ic tls
+block.
+A listener takes connections only from loopback, the peers' addresses and
+its
+.Cm allow
+list; others are closed as they arrive and logged.
+For listeners not on loopback,
+.Nm band
+also loads pf rules that do the same (see
+.Xr band 8 ,
+section PF).
+An address that fails to log in 10 times in 10 minutes is refused for 10
+minutes.
+.It Ic tls Brq Ic cert Ar path ; Ic key Ar path Ns \&;
+The certificate, followed by any intermediates, and its private key, in
+PEM, for listeners with
+.Cm tls .
+They are read again within a minute of a change.
+.It Ic database Ar path
+The SQLite database.
+Default:
+.Pa /var/db/band/band.db .
+.It Ic retention Ar duration
+How long the history of violations is kept.
+Default: 30d.
+.It Ic mta Ar path
+The MTA email actions run, as
+.Ql sendmail -t -i .
+Default:
+.Pa /usr/sbin/sendmail .
+.It Ic email Brq ...
+Defaults for email actions that do not set them:
+.Ic to Ar address ... ,
+.Ic from Ar address ,
+.Ic subject Ar template
+and
+.Ic body Ar template .
+.It Ic pf Brq ...
+.Ic pfctl Ar path
+.Pq default Pa /sbin/pfctl ,
+and defaults for pf actions and rules that do not set them:
+.Ic proto Cm tcp | udp | tcp/udp ,
+.Ic kill_states Cm yes | no
+and
+.Ic bantime Ar duration .
+.It Ic ignore Ar network ...
+Addresses and networks that are never banned; their matches are not even
+counted.
+May be given more than once.
+Loopback is always ignored.
+.It Ic repeat Oo Cm factor Ar n Oc Oo Cm lookback Ar duration Oc Op Cm max Ar duration
+Repeat offenders: each earlier ban of the same address within
+.Cm lookback
+multiplies the bantime by
+.Cm factor ,
+up to
+.Cm max .
+.Cm factor
+1 turns this off, and is the default.
+.It Ic peer Ar name Brq ...
+Another
+.Nm band
+server that bans are shared with.
+Each server reports its bans, by rules and by hand, and its unbans by
+hand to its peers; a peer bans an address reported by a rule if it runs
+the same rule, with its own actions and bantimes, bans an address banned
+by hand with its
+.Ic manual
+action, and lifts only the bans it made from that peer's reports.
+Reports are not passed on.
+The block takes:
+.Bl -tag -width "receive yes | no"
+.It Ic url Ar url
+the peer's API, such as
+.Ql https://mx2.example.com:8443 ;
+needed unless
+.Ic send no
+.It Ic secret Ar string
+shared by the two servers, and different for every peer: it names the
+peer that calls
+.It Ic address Ar network ...
+the peer's addresses and networks; they may always connect to every
+listener, and the peer's reports are accepted only from them.
+Needed unless
+.Ic receive no
+.It Ic ca Ar path
+the certificate, or CA, that the peer's server must present; without it,
+the system's trusted CAs are used
+.It Ic manual Ar action Op Cm bantime Ar duration
+how to act on the peer's bans by hand; without it they are ignored
+.It Ic send Cm yes | no
+send this server's reports to the peer; default yes
+.It Ic receive Cm yes | no
+act on the peer's reports; default yes
+.El
+.It Ic user Ar name Cm secret Ar string
+A user of the REST API, with HTTP Basic authentication.
+The commands of
+.Xr band 8
+use the first.
+.El
+.Sh LOGS.CONF
+.Bl -tag -width Ds
+.It Ic log Ar name path ...
+A log, with one or more paths.
+A path may contain the wildcards
+.Ql * ,
+.Ql \&?
+and
+.Ql [...]
+in file and directory names; wildcards are looked at again every minute.
+The rules using the log read every file any path matches, with one rate
+count, and a file that two paths match is read once.
+.El
+.Sh ACTIONS.CONF
+Each action is one line; the first word is its type.
+.Bl -tag -width Ds
+.It Ic log Ar name ;
+Write the violation to the log of
+.Nm band .
+An action named
+.Ql log
+always exists.
+.It Ic email Ar name Oo Cm to Ar address ... Oc Oo Cm from Ar address Oc Oo Cm subject Ar template Oc Op Cm body Ar template
+Send a message through the MTA.
+Settings left out come from the
+.Ic email
+block of
+.Pa band.conf .
+.It Ic pf Ar name Oo Cm ports Ar port | low-high ... Oc Oo Cm proto Cm tcp | udp | tcp/udp Oc Op Cm kill_states Cm yes | no
+Add the address to the table of the anchor
+.Pa band/ Ns Ar name
+for the rule's bantime.
+Without
+.Cm ports ,
+all traffic from the address is blocked.
+.It Ic exec Ar name Cm cmd Ar template Oo Cm unban Ar template Oc Op Cm flush Ar template
+Run a command, without a shell; each word is one argument.
+.Cm unban
+runs when a bantime expires,
+.Cm flush
+at start and stop to remove everything the action applied.
+.El
+.Pp
+Templates may use
+.Va {ip} ,
+.Va {username} ,
+.Va {email} ,
+.Va {domain}
+and
+.Va {time}
+from the log line,
+.Va {rule} ,
+.Va {filter} ,
+.Va {file} ,
+.Va {line} ,
+.Va {count} ,
+.Va {bantime} ,
+.Va {bantime_seconds}
+and
+.Va {hostname} .
+.Sh FILTERS.D
+.Bd -literal -offset indent
+filter name {
+    pattern 'regex';
+    capture 'regex';
+    vars    name ...;
+}
+.Ed
+.Pp
+.Ic pattern
+is tested against every line;
+.Ic capture ,
+which is optional, runs only on the lines that match it.
+Their named groups, such as
+.Ql (?P<ip>...)
+and
+.Ql (?P<username>...) ,
+become template variables; every filter a rule uses must yield
+.Va ip .
+.Ic vars
+declares the
+.Ar {name}
+placeholders of
+.Ic pattern ,
+which each rule supplies.
+Regular expressions use the RE2 syntax of Go.
+.Sh RULES.D
+.Bd -literal -offset indent
+rule name {
+    log    log;
+    filter filter [name='value' ...];
+    rate   n in duration;
+    action action [bantime duration];
+    repeat [factor n] [lookback duration] [max duration];
+}
+.Ed
+.Pp
+.Ar n
+matches from one address within
+.Ar duration ,
+by any of the rule's filters, run its actions in order.
+pf actions need a bantime, here or in the
+.Ic pf
+block of
+.Pa band.conf .
+.Ic repeat
+changes repeat offenders for the rule's bans; anything it leaves out
+comes from
+.Pa band.conf .
+.Sh RULES.LOCAL
+.Bl -tag -width Ds
+.It Ic enable Ar rule ;
+Run a rule.
+Only enabled rules run, and only their logs are followed; without a
+.Pa rules.local ,
+every rule runs.
+.It Ic override Ar rule Brq ...
+Change a rule's settings.
+The block takes
+.Ic log Ar log ,
+.Ic var Ar name value ,
+which sets the variable on every filter of the rule that takes it,
+.Ic rate ,
+.Ic action ,
+whose lines together replace the rule's actions, and
+.Ic repeat .
+Only what is listed changes.
+.El
+.Pp
+The shipped
+.Pa rules.local
+lists every rule, with an override block holding its shipped settings
+commented out under it.
+.Sh FILES
+.Bl -tag -width "/usr/local/etc/band/" -compact
+.It Pa /usr/local/etc/band/
+the configuration
+.It Pa /usr/local/share/doc/band/README.md
+the full documentation, with examples
+.El
+.Sh EXAMPLES
+A
+.Pa rules.local
+that runs two rules and bans SSH guessers for a day:
+.Bd -literal -offset indent
+enable ssh-auth-failures;
+enable ssh-bad-users;
+override ssh-bad-users {
+    action block-ssh bantime 24h;
+    action log;
+}
+.Ed
+.Pp
+A log of nginx and ISPConfig sites together:
+.Bd -literal -offset indent
+log nginx-access /var/log/nginx/*access.log
+                 /var/log/ispconfig/httpd/*/*access.log;
+.Ed
+.Sh SEE ALSO
+.Xr pf.conf 5 ,
+.Xr band 8 ,
+.Xr pfctl 8

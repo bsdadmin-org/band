@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stand-in MTA for tests: stores each message with its arguments.
+d=${BAND_FAKE:?BAND_FAKE is not set}/mail
+mkdir -p "$d"
+n=$(ls "$d" | wc -l | tr -d ' ')
+f="$d/msg$n.eml"
+printf 'ARGS: %s\n' "$*" > "$f.tmp"
+cat >> "$f.tmp"
+mv "$f.tmp" "$f"

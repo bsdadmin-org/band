@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for an exec action: records its arguments, one per line, in a numbered file.
+d=${BAND_FAKE:?BAND_FAKE is not set}/exec
+mkdir -p "$d"
+n=$(ls "$d" | wc -l | tr -d ' ')
+for a in "$@"; do printf '%s\n' "$a"; done > "$d/call$n.tmp"
+mv "$d/call$n.tmp" "$d/call$n"

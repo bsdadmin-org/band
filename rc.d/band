@@ -1,0 +1,54 @@
+#!/bin/sh
+#
+# PROVIDE: band
+# REQUIRE: LOGIN NETWORKING syslogd
+# KEYWORD: shutdown
+#
+# Add to /etc/rc.conf (or use sysrc):
+#
+#   band_enable="YES"
+#
+# Optional:
+#
+#   band_config="/usr/local/etc/band"   configuration directory
+#   band_logfile="/var/log/band.log"    band's own log
+#   band_args=""                         extra arguments, e.g. "-v"
+#
+# band runs under daemon(8). daemon writes band's output to band_logfile and
+# reopens it on SIGHUP, which newsyslog sends after rotating the file.
+
+. /etc/rc.subr
+
+name="band"
+rcvar="band_enable"
+
+load_rc_config $name
+
+: ${band_enable:="NO"}
+: ${band_config:="/usr/local/etc/band"}
+: ${band_logfile:="/var/log/band.log"}
+: ${band_args:=""}
+
+pidfile="/var/run/${name}.pid"
+band_supervisor_pidfile="/var/run/${name}_daemon.pid"
+procname="/usr/local/sbin/band"
+command="/usr/sbin/daemon"
+command_args="-f -H -p ${pidfile} -P ${band_supervisor_pidfile} -o ${band_logfile} ${procname} -c ${band_config} ${band_args}"
+
+extra_commands="configtest"
+configtest_cmd="band_configtest"
+start_precmd="band_prestart"
+
+band_configtest()
+{
+	echo "Checking ${name} configuration in ${band_config}"
+	${procname} -t -c "${band_config}"
+}
+
+band_prestart()
+{
+	band_configtest || return 1
+	install -d -m 0750 /var/db/band
+}
+
+run_rc_command "$1"
