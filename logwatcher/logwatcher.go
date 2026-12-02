@@ -38,7 +38,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
-	"github.com/dsamms/band/database"
+	"github.com/bsdadmin-org/band/database"
 )
 
 const (

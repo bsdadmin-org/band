@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dsamms/band/database"
+	"github.com/bsdadmin-org/band/database"
 )
 
 func appendLine(t *testing.T, path, line string) {

@@ -18,9 +18,9 @@ import (
 	"log"
 	"net"
 
-	"github.com/dsamms/band/config"
-	"github.com/dsamms/band/database"
-	"github.com/dsamms/band/matcher"
+	"github.com/bsdadmin-org/band/config"
+	"github.com/bsdadmin-org/band/database"
+	"github.com/bsdadmin-org/band/matcher"
 )
 
 // Violation is a rule whose rate limit was reached by one source IP.

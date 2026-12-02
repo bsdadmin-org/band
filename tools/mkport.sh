@@ -61,9 +61,9 @@ CGO_ENABLED=	0
 
 SUB_FILES=	pkg-message
 
-OPTIONS_DEFINE=	DOCS
-
 PORTDOCS=	CHANGES.md README.md
+
+OPTIONS_DEFINE=	DOCS
 
 post-install:
 	@\${MKDIR} \${STAGEDIR}\${ETCDIR}/filters.d \${STAGEDIR}\${ETCDIR}/rules.d \\

@@ -1,3 +1,19 @@
+# Changes in 0.9.1
+
+- **The module path is github.com/bsdadmin-org/band**, the repository's
+  new home (it was github.com/dsamms/band). Programs that import band's
+  packages must use the new path.
+- **Examples and test data use documentation addresses only.** Sample log
+  lines in `config/sample_test.go` and `config/load_test.go`, and the
+  example lines in the comments of `filters.d/nginx.conf` and
+  `filters.d/freeswitch.conf`, had real addresses; they now use
+  192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 and 2001:db8::/32. No
+  filter or rule changes.
+- **The port's Makefile is in the order portclippy expects.**
+  `tools/mkport.sh` writes `PORTDOCS` before `OPTIONS_DEFINE`.
+- **CLAUDE.md** records the project's conventions and design decisions,
+  for working on band with Claude Code; README.md lists it.
+
 # Changes in 0.9.0
 
 - **rules.local shows every rule's settings.** Under each `enable` line is

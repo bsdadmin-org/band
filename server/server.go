@@ -38,10 +38,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/dsamms/band/config"
-	"github.com/dsamms/band/database"
-	"github.com/dsamms/band/executor"
-	"github.com/dsamms/band/peer"
+	"github.com/bsdadmin-org/band/config"
+	"github.com/bsdadmin-org/band/database"
+	"github.com/bsdadmin-org/band/executor"
+	"github.com/bsdadmin-org/band/peer"
 )
 
 // Banner makes and lifts bans by hand and acts on peers' reports. The

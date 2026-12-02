@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dsamms/band/config"
+	"github.com/bsdadmin-org/band/config"
 )
 
 func ports(t *testing.T, specs ...string) []config.PortRange {

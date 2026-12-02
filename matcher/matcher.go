@@ -14,7 +14,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/dsamms/band/logwatcher"
+	"github.com/bsdadmin-org/band/logwatcher"
 )
 
 // Filter is a compiled filter ready for matching.

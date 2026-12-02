@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dsamms/band/internal/testcert"
+	"github.com/bsdadmin-org/band/internal/testcert"
 )
 
 // tlsEnv is a band with a plain listener on e.port and an HTTPS one on

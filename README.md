@@ -27,6 +27,7 @@ logwatcher  ->  matcher  ->  evaluator  ->  executor
 | `tools/mkpkg.sh`, `tools/mkrepo.sh` | FreeBSD package and repository (`make package`, `make repo`) |
 | `tools/mkport.sh`, `tools/set-module-path.sh` | the FreeBSD port (`make port`) |
 | `man/` | the manual pages band(8) and band.conf(5) |
+| `CLAUDE.md` | project conventions and design decisions, for working on band with Claude Code |
 | `database/` | SQLite schema and queries |
 | `server/` | REST API |
 | `conf/` | sample configuration (see Configuration files) |
@@ -110,8 +111,8 @@ from a pkg(8) repository of your own. No ports tree is needed; the build
 host needs Go and pkg.
 
 ```
-make package                          # packages/FreeBSD:15:amd64/band-0.9.0.pkg
-make package GOARCH=arm64             # packages/FreeBSD:15:aarch64/band-0.9.0.pkg
+make package                          # packages/FreeBSD:15:amd64/band-0.9.1.pkg
+make package GOARCH=arm64             # packages/FreeBSD:15:aarch64/band-0.9.1.pkg
 make repo REPO_KEY=/root/band-repo.key
 ```
 
@@ -175,7 +176,7 @@ server. pkg refuses a catalogue whose signature does not match the key
 leave out `REPO_KEY` and write `signature_type: "none"` without `pubkey`.
 
 A single package can also be installed without a repository:
-`pkg add band-0.9.0.pkg`.
+`pkg add band-0.9.1.pkg`.
 
 On a server where band was installed with `make install`, installing the
 package keeps your configuration (the files exist, so nothing is copied
@@ -204,7 +205,7 @@ naming it:
    ```
 
    Commit everything, `go.sum` included, push, and tag the release:
-   `git tag v0.9.0 && git push origin v0.9.0`. The tag must match
+   `git tag v0.9.1 && git push origin v0.9.1`. The tag must match
    `VERSION` in the Makefile.
 
 2. Write the port:
@@ -257,7 +258,7 @@ naming it:
 
 For each later release: tag it, run `make port` again, copy it over the
 port, run `make makesum`, test, and submit the patch as an update
-(`security/band: Update to 0.9.1`).
+(`security/band: Update to 0.9.2`).
 
 ## Configuration files
 

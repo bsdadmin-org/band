@@ -36,8 +36,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dsamms/band/config"
-	"github.com/dsamms/band/database"
+	"github.com/bsdadmin-org/band/config"
+	"github.com/bsdadmin-org/band/database"
 )
 
 // Report types.

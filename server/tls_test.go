@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dsamms/band/internal/testcert"
+	"github.com/bsdadmin-org/band/internal/testcert"
 )
 
 func TestCertReloaderPicksUpRenewal(t *testing.T) {

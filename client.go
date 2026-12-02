@@ -21,9 +21,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/dsamms/band/config"
-	"github.com/dsamms/band/peer"
-	"github.com/dsamms/band/server"
+	"github.com/bsdadmin-org/band/config"
+	"github.com/bsdadmin-org/band/peer"
+	"github.com/bsdadmin-org/band/server"
 )
 
 func usage() {

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dsamms/band/internal/testcert"
+	"github.com/bsdadmin-org/band/internal/testcert"
 )
 
 // baseFiles is a minimal valid configuration. layout writes it, with files
@@ -133,7 +133,7 @@ func TestSyntaxErrors(t *testing.T) {
 			`logs.conf: line 1: missing ";" after "log authlog /var/log/auth.log"`},
 		{map[string]string{"rules.d/r.conf": "rule r1 {\n  log authlog;\n  filter f-any;\n  rate 1 in 1m;\n  action log;\n\n"},
 			"rules.d/r.conf: line 7: unexpected end of file; the block opened at line 1 is not closed"},
-		{map[string]string{"band.conf": "listen 127.0.0.1 8080;\nlisen 1.2.3.4 1;\n"},
+		{map[string]string{"band.conf": "listen 127.0.0.1 8080;\nlisen 198.51.100.4 1;\n"},
 			`band.conf: line 2: unknown directive "lisen"; band.conf takes listen, tls, database, retention, mta, email, pf, ignore, repeat, peer and user`},
 		{map[string]string{"band.conf": "listen 127.0.0.1 8080;\nuser admin role x;\n"},
 			`band.conf: line 2: user "admin": unknown keyword "role"; user takes secret`},

@@ -47,11 +47,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dsamms/band/config"
-	"github.com/dsamms/band/database"
-	"github.com/dsamms/band/evaluator"
-	"github.com/dsamms/band/peer"
-	"github.com/dsamms/band/pf"
+	"github.com/bsdadmin-org/band/config"
+	"github.com/bsdadmin-org/band/database"
+	"github.com/bsdadmin-org/band/evaluator"
+	"github.com/bsdadmin-org/band/peer"
+	"github.com/bsdadmin-org/band/pf"
 )
 
 const (

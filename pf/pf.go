@@ -33,7 +33,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dsamms/band/config"
+	"github.com/bsdadmin-org/band/config"
 )
 
 const (

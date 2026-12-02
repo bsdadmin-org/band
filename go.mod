@@ -1,4 +1,4 @@
-module github.com/dsamms/band
+module github.com/bsdadmin-org/band
 
 go 1.23
 

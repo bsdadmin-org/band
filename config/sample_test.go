@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dsamms/band/config"
-	"github.com/dsamms/band/internal/testcert"
-	"github.com/dsamms/band/matcher"
+	"github.com/bsdadmin-org/band/config"
+	"github.com/bsdadmin-org/band/internal/testcert"
+	"github.com/bsdadmin-org/band/matcher"
 )
 
 func saslLine(login string) string {
@@ -168,15 +168,15 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 			map[string]string{"mail-auth-failures": "2001:db8::3"}},
 		{"maillog", smtpd + "warning: unknown[192.0.2.1]: SASL LOGIN authentication failed: x, sasl_username=a]: SASL [10.0.0.1]: SASL",
 			map[string]string{"mail-auth-failures": "192.0.2.1"}},
-		{"maillog", "Dec  1 09:39:02 isp postfix/smtpd[20188]: warning: unknown[62.60.134.183]: SASL LOGIN authentication failed: (reason unavailable), sasl_username=test002",
-			map[string]string{"mail-auth-failures": "62.60.134.183"}},
+		{"maillog", "Dec  1 09:39:02 mail postfix/smtpd[20188]: warning: unknown[203.0.113.183]: SASL LOGIN authentication failed: (reason unavailable), sasl_username=test002",
+			map[string]string{"mail-auth-failures": "203.0.113.183"}},
 		{"maillog", smtpd + "warning: unknown[192.0.2.9]: SASL LOGIN authentication failed: UGFzc3dvcmQ6",
 			map[string]string{"mail-auth-failures": "192.0.2.9"}},
 		// ── MySQL / MariaDB ──
 		{"mysql", "2026-12-01T09:39:02.123456Z 12 [Note] [MY-010926] [Server] Access denied for user 'root'@'192.0.2.60' (using password: YES)",
 			map[string]string{"mysql-auth-failures": "192.0.2.60"}},
-		{"mysql", "2026-12-01T09:39:02.123456Z 13 [Note] [MY-010926] [Server] Access denied for user 'bandtest'@'2600:6c67:763f:8f9d:5a47:caff:fe74:1051' (using password: YES)",
-			map[string]string{"mysql-auth-failures": "2600:6c67:763f:8f9d:5a47:caff:fe74:1051"}},
+		{"mysql", "2026-12-01T09:39:02.123456Z 13 [Note] [MY-010926] [Server] Access denied for user 'bandtest'@'2001:db8:763f:8f9d:5a47:caff:fe74:1051' (using password: YES)",
+			map[string]string{"mysql-auth-failures": "2001:db8:763f:8f9d:5a47:caff:fe74:1051"}},
 		{"mysql", "2026-12-01  9:39:02 14 [Warning] Access denied for user 'admin'@'192.0.2.61' (using password: NO)",
 			map[string]string{"mysql-auth-failures": "192.0.2.61"}},
 		{"mysql", "2026-12-01  9:39:02 15 [Warning] Access denied for user 'root'@'::ffff:192.0.2.62' (using password: YES)",
@@ -211,7 +211,7 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 			map[string]string{"mail-bad-users": "192.0.2.13", "mail-auth-failures": "192.0.2.13"}},
 		{"maillog", dovecot + "imap-login: Login: user=<david@example.com>, method=PLAIN, rip=192.0.2.14, lip=198.51.100.1, mpid=4242, TLS, session=<aBc>", none},
 		{"maillog", dovecot + "imap-login: Disconnected: Connection closed (no auth attempts in 3 secs): user=<>, rip=192.0.2.15, lip=198.51.100.1, TLS, session=<aBc>", none},
-		{"maillog", dovecot + "imap-login: Login aborted: Connection closed (auth failed, 1 attempts in 2 secs) (auth_failed): user=<x, rip=10.0.0.1, lip=1.2.3.4>, method=PLAIN, rip=203.0.113.16, lip=198.51.100.1, TLS, session=<aBc>",
+		{"maillog", dovecot + "imap-login: Login aborted: Connection closed (auth failed, 1 attempts in 2 secs) (auth_failed): user=<x, rip=10.0.0.1, lip=198.51.100.4>, method=PLAIN, rip=203.0.113.16, lip=198.51.100.1, TLS, session=<aBc>",
 			map[string]string{"mail-auth-failures": "203.0.113.16"}},
 
 		// ── nginx ──
@@ -231,35 +231,35 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 			map[string]string{"web-excessive-40x": "192.0.2.29"}},
 
 		// Non-HTTP data sent to a web port (logged by nginx as \xHH bytes).
-		{"nginx-access", "67.167.104.118" + ngxDate + `"\x00V8/x~\x09\xBB\x15*\x05E\x94\xE1\x82\xA6F9\xB9Y\x0B\x83\xAF\x16q\xBE\xEC.\xB8Oa\xF3\xCFD\xA8\xC3\xE1\xAB\xD63\xD1\xB2\xD5\x87\xF5c\xE5\xA6eB\xC4\x9A\x1F\xE6\xDCip1q@zl>\xF8\x9E\xA2\xB2\x0B\x9A\x92\x9B@\xDE` + "`" + `\xB1\x00\x00\x00\x01j\xB7\x02\x90\x00\x00\x00\x00\x00" 400 150 "-" "-"`,
-			map[string]string{"web-binary-requests": "67.167.104.118", "web-excessive-40x": "67.167.104.118"}},
-		{"nginx-access", "12.26.220.250" + ngxDate + `"\x00V8^\x9Es\xA4*h\xD5\xC2\xA1\x1A\x01\xDE\x1A\xD5\xAE\xFE\xCD\xC7\x19kH\xB1C\xC0\x0E\xE4\xFA\x00x\x9C\xDEZ\xA9\xE5\xA7\xF8\xF14{y\xBD\x17#/xh\x14\x04\xE8\xF3\x07\x18\x99\xB7\x1FB)g|q\x1A\xDE\x1D\x08\xDFpr" 400 150 "-" "-"`,
-			map[string]string{"web-binary-requests": "12.26.220.250", "web-excessive-40x": "12.26.220.250"}},
-		{"nginx-access", "69.246.233.29" + ngxDate + `"\x00V8\xC0\xF8\xF4|\xB6\x9E\xF9L\xFA\x9E\x10\xF1\x1F\xFA\xD4\x1C\xA52L\x86Z\xA0\x880\xFC\xD3\xBA\x03\xA3*u\xB7z\xB8\xE2\xA6\x18\xF4\xB7rE\x91\xE2I\x8C=v\xAF\x86\x0E\x06\xCDX\xD7\xD0i\xD1i\xD4\x0EXc\x22\xDD\x98\xA7\xA2?B/x\xF2\x00\x00\x00\x01j\xBA\xA0\xD5\x00\x00\x00\x00\x00" 400 150 "-" "-"`,
-			map[string]string{"web-binary-requests": "69.246.233.29", "web-excessive-40x": "69.246.233.29"}},
+		{"nginx-access", "203.0.113.218" + ngxDate + `"\x00V8/x~\x09\xBB\x15*\x05E\x94\xE1\x82\xA6F9\xB9Y\x0B\x83\xAF\x16q\xBE\xEC.\xB8Oa\xF3\xCFD\xA8\xC3\xE1\xAB\xD63\xD1\xB2\xD5\x87\xF5c\xE5\xA6eB\xC4\x9A\x1F\xE6\xDCip1q@zl>\xF8\x9E\xA2\xB2\x0B\x9A\x92\x9B@\xDE` + "`" + `\xB1\x00\x00\x00\x01j\xB7\x02\x90\x00\x00\x00\x00\x00" 400 150 "-" "-"`,
+			map[string]string{"web-binary-requests": "203.0.113.218", "web-excessive-40x": "203.0.113.218"}},
+		{"nginx-access", "203.0.113.220" + ngxDate + `"\x00V8^\x9Es\xA4*h\xD5\xC2\xA1\x1A\x01\xDE\x1A\xD5\xAE\xFE\xCD\xC7\x19kH\xB1C\xC0\x0E\xE4\xFA\x00x\x9C\xDEZ\xA9\xE5\xA7\xF8\xF14{y\xBD\x17#/xh\x14\x04\xE8\xF3\x07\x18\x99\xB7\x1FB)g|q\x1A\xDE\x1D\x08\xDFpr" 400 150 "-" "-"`,
+			map[string]string{"web-binary-requests": "203.0.113.220", "web-excessive-40x": "203.0.113.220"}},
+		{"nginx-access", "203.0.113.229" + ngxDate + `"\x00V8\xC0\xF8\xF4|\xB6\x9E\xF9L\xFA\x9E\x10\xF1\x1F\xFA\xD4\x1C\xA52L\x86Z\xA0\x880\xFC\xD3\xBA\x03\xA3*u\xB7z\xB8\xE2\xA6\x18\xF4\xB7rE\x91\xE2I\x8C=v\xAF\x86\x0E\x06\xCDX\xD7\xD0i\xD1i\xD4\x0EXc\x22\xDD\x98\xA7\xA2?B/x\xF2\x00\x00\x00\x01j\xBA\xA0\xD5\x00\x00\x00\x00\x00" 400 150 "-" "-"`,
+			map[string]string{"web-binary-requests": "203.0.113.229", "web-excessive-40x": "203.0.113.229"}},
 		{"nginx-access", "192.0.2.94" + ngxDate + `"\x16\x03\x01\x02\x00\x01\x00\x01\xFC\x03\x03" 400 150 "-" "-"`,
 			map[string]string{"web-binary-requests": "192.0.2.94", "web-excessive-40x": "192.0.2.94"}},
 		{"nginx-access", "192.0.2.97" + ngxDate + `"GET /caf\xC3\xA9/menu HTTP/2.0" 200 5120 "-" "Mozilla/5.0"`, none},
 
 		// Path traversal and restriction bypass.
-		{"nginx-access", "34.74.79.239" + ngxDate + `"GET /static/..;/..;/..;/..;/proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; GrokBot/1.0; +https://x.ai/)"`,
-			map[string]string{"web-path-traversal": "34.74.79.239", "web-excessive-40x": "34.74.79.239", "web-scanners": "34.74.79.239"}},
-		{"nginx-access", "136.114.186.177" + ngxDate + `"GET /static/..;/.env HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
-			map[string]string{"web-path-traversal": "136.114.186.177", "web-excessive-40x": "136.114.186.177", "web-scanners": "136.114.186.177"}},
-		{"nginx-access", "136.114.186.177" + ngxDate + `"GET /api/console/api_server?sense_version=%40%40SENSE_VERSION&apis=../../../../../../proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; MoonshotBot/1.0; +https://kimi.ai/)"`,
-			map[string]string{"web-path-traversal": "136.114.186.177", "web-excessive-40x": "136.114.186.177", "web-scanners": "136.114.186.177"}},
-		{"nginx-access", "136.114.186.177" + ngxDate + `"GET /api/w/default/jobs_u/get_log_file/../../../../proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
-			map[string]string{"web-path-traversal": "136.114.186.177", "web-excessive-40x": "136.114.186.177", "web-scanners": "136.114.186.177"}},
-		{"nginx-access", "136.114.186.177" + ngxDate + `"GET /static/../../../a/../../../../proc/self/environ HTTP/1.1" 400 150 "-" "-"`,
-			map[string]string{"web-path-traversal": "136.114.186.177", "web-excessive-40x": "136.114.186.177", "web-scanners": "136.114.186.177"}},
-		{"nginx-access", "136.114.186.177" + ngxDate + `"GET /appearance/../../proc/self/environ HTTP/1.1" 400 150 "-" "-"`,
-			map[string]string{"web-path-traversal": "136.114.186.177", "web-excessive-40x": "136.114.186.177", "web-scanners": "136.114.186.177"}},
-		{"nginx-access", "136.114.186.177" + ngxDate + `"GET /....//....//....//..../.env HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
-			map[string]string{"web-path-traversal": "136.114.186.177", "web-excessive-40x": "136.114.186.177", "web-scanners": "136.114.186.177"}},
-		{"nginx-access", "35.233.149.60" + ngxDate + `"GET /userfiles/x?path=../../../../proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
-			map[string]string{"web-path-traversal": "35.233.149.60", "web-excessive-40x": "35.233.149.60", "web-scanners": "35.233.149.60"}},
-		{"nginx-access", "35.233.149.60" + ngxDate + `"GET /files../.env HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; KimiBot/1.0; +https://kimi.ai/)"`,
-			map[string]string{"web-path-traversal": "35.233.149.60", "web-excessive-40x": "35.233.149.60", "web-scanners": "35.233.149.60"}},
+		{"nginx-access", "203.0.113.239" + ngxDate + `"GET /static/..;/..;/..;/..;/proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; GrokBot/1.0; +https://x.ai/)"`,
+			map[string]string{"web-path-traversal": "203.0.113.239", "web-excessive-40x": "203.0.113.239", "web-scanners": "203.0.113.239"}},
+		{"nginx-access", "203.0.113.177" + ngxDate + `"GET /static/..;/.env HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
+			map[string]string{"web-path-traversal": "203.0.113.177", "web-excessive-40x": "203.0.113.177", "web-scanners": "203.0.113.177"}},
+		{"nginx-access", "203.0.113.177" + ngxDate + `"GET /api/console/api_server?sense_version=%40%40SENSE_VERSION&apis=../../../../../../proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; MoonshotBot/1.0; +https://kimi.ai/)"`,
+			map[string]string{"web-path-traversal": "203.0.113.177", "web-excessive-40x": "203.0.113.177", "web-scanners": "203.0.113.177"}},
+		{"nginx-access", "203.0.113.177" + ngxDate + `"GET /api/w/default/jobs_u/get_log_file/../../../../proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
+			map[string]string{"web-path-traversal": "203.0.113.177", "web-excessive-40x": "203.0.113.177", "web-scanners": "203.0.113.177"}},
+		{"nginx-access", "203.0.113.177" + ngxDate + `"GET /static/../../../a/../../../../proc/self/environ HTTP/1.1" 400 150 "-" "-"`,
+			map[string]string{"web-path-traversal": "203.0.113.177", "web-excessive-40x": "203.0.113.177", "web-scanners": "203.0.113.177"}},
+		{"nginx-access", "203.0.113.177" + ngxDate + `"GET /appearance/../../proc/self/environ HTTP/1.1" 400 150 "-" "-"`,
+			map[string]string{"web-path-traversal": "203.0.113.177", "web-excessive-40x": "203.0.113.177", "web-scanners": "203.0.113.177"}},
+		{"nginx-access", "203.0.113.177" + ngxDate + `"GET /....//....//....//..../.env HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
+			map[string]string{"web-path-traversal": "203.0.113.177", "web-excessive-40x": "203.0.113.177", "web-scanners": "203.0.113.177"}},
+		{"nginx-access", "203.0.113.160" + ngxDate + `"GET /userfiles/x?path=../../../../proc/self/environ HTTP/1.1" 403 146 "-" "Mozilla/5.0"`,
+			map[string]string{"web-path-traversal": "203.0.113.160", "web-excessive-40x": "203.0.113.160", "web-scanners": "203.0.113.160"}},
+		{"nginx-access", "203.0.113.160" + ngxDate + `"GET /files../.env HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; KimiBot/1.0; +https://kimi.ai/)"`,
+			map[string]string{"web-path-traversal": "203.0.113.160", "web-excessive-40x": "203.0.113.160", "web-scanners": "203.0.113.160"}},
 		{"nginx-access", "192.0.2.90" + ngxDate + `"GET /a/%2e%2e/%2E%2E/etc/shadow HTTP/1.1" 400 0 "-" "-"`,
 			map[string]string{"web-path-traversal": "192.0.2.90", "web-excessive-40x": "192.0.2.90"}},
 		{"nginx-access", "192.0.2.91" + ngxDate + `"GET /a/..%2F..%2Fsecret HTTP/1.1" 400 0 "-" "-"`,
@@ -274,8 +274,8 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 			map[string]string{"web-path-traversal": "192.0.2.93", "web-excessive-40x": "192.0.2.93"}},
 		{"nginx-access", "192.0.2.95" + ngxDate + `"GET /images/logo..png HTTP/2.0" 200 5120 "-" "Mozilla/5.0"`, none},
 		// Double-encoded slashes (%252f).
-		{"nginx-access", "35.196.55.242" + ngxDate + `"GET /@fs/..%252f..%252f..%252f..%252f..%252froot/.env?raw?? HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; cohere-ai; +https://cohere.com/crawler)"`,
-			map[string]string{"web-path-traversal": "35.196.55.242", "web-excessive-40x": "35.196.55.242", "web-scanners": "35.196.55.242"}},
+		{"nginx-access", "203.0.113.242" + ngxDate + `"GET /@fs/..%252f..%252f..%252f..%252f..%252froot/.env?raw?? HTTP/1.1" 403 146 "-" "Mozilla/5.0 (compatible; cohere-ai; +https://cohere.com/crawler)"`,
+			map[string]string{"web-path-traversal": "203.0.113.242", "web-excessive-40x": "203.0.113.242", "web-scanners": "203.0.113.242"}},
 		{"nginx-access", "192.0.2.79" + ngxDate + `"GET /a/..%255c..%255cwin.ini HTTP/1.1" 400 0 "-" "-"`,
 			map[string]string{"web-path-traversal": "192.0.2.79", "web-excessive-40x": "192.0.2.79"}},
 		// Legitimate ../ that leads to no protected file.
@@ -337,8 +337,8 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 		{"freeswitch", fsDate + "[WARNING] sofia_reg.c:1806 SIP auth failure (REGISTER) on sofia profile 'internal' for [1000@pbx.example] from ip 192.0.2.70",
 			map[string]string{"sip-auth-failures": "192.0.2.70"}},
 		// sip-scanners: requests addressed to an IP instead of the SIP domain.
-		{"freeswitch", fsDate + "[WARNING] sofia_reg.c:3021 Can't find user [100001@68.235.39.125] from 54.37.135.141",
-			map[string]string{"sip-scanners": "54.37.135.141", "sip-auth-failures": "54.37.135.141"}},
+		{"freeswitch", fsDate + "[WARNING] sofia_reg.c:3021 Can't find user [100001@198.51.100.125] from 203.0.113.141",
+			map[string]string{"sip-scanners": "203.0.113.141", "sip-auth-failures": "203.0.113.141"}},
 		{"freeswitch", fsDateCPU + "[WARNING] sofia_reg.c:1806 SIP auth failure (REGISTER) on sofia profile 'internal' for [1000@198.51.100.5:5060] from ip 192.0.2.75",
 			map[string]string{"sip-scanners": "192.0.2.75", "sip-auth-failures": "192.0.2.75"}},
 		{"freeswitch", fsDate + "[WARNING] sofia_reg.c:3021 Can't find user [1000@[2001:db8::5]] from 2001:db8::76",
@@ -349,11 +349,11 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 			map[string]string{"sip-auth-failures": "192.0.2.78"}},
 		{"freeswitch", fsDate + "[WARNING] sofia_reg.c:1757 SIP auth challenge (REGISTER) on sofia profile 'internal' for [1000@198.51.100.5] from ip 192.0.2.79", none},
 		// sip-scanners: INVITEs whose channel name has an IP instead of a domain.
-		{"freeswitch", "fb3a6b35-b157-440b-bec7-ff59643095d2 2026-11-03 16:54:21.870655 100.00% [INFO] sofia.c:10472 sofia/internal/14148206080@179.43.153.170 receiving invite from 179.43.153.170:24130 version: 1.11.1 -release 64bit call-id: j2ZL3YpbeLqfmIrgNVviQK..",
-			map[string]string{"sip-scanners": "179.43.153.170"}},
-		{"freeswitch", "fb3a6b35-b157-440b-bec7-ff59643095d2 2026-11-03 16:54:21.870655 100.00% [NOTICE] switch_channel.c:1143 New Channel sofia/internal/14148206080@179.43.153.170 [fb3a6b35-b157-440b-bec7-ff59643095d2]", none},
-		{"freeswitch", fsDateCPU + "[INFO] sofia.c:10472 sofia/internal/123@54.37.135.141:64458 receiving invite from 54.37.135.141:64458 version: 1.11.1 -release 64bit call-id: x",
-			map[string]string{"sip-scanners": "54.37.135.141"}},
+		{"freeswitch", "fb3a6b35-b157-440b-bec7-ff59643095d2 2026-11-03 16:54:21.870655 100.00% [INFO] sofia.c:10472 sofia/internal/14148206080@203.0.113.170 receiving invite from 203.0.113.170:24130 version: 1.11.1 -release 64bit call-id: j2ZL3YpbeLqfmIrgNVviQK..",
+			map[string]string{"sip-scanners": "203.0.113.170"}},
+		{"freeswitch", "fb3a6b35-b157-440b-bec7-ff59643095d2 2026-11-03 16:54:21.870655 100.00% [NOTICE] switch_channel.c:1143 New Channel sofia/internal/14148206080@203.0.113.170 [fb3a6b35-b157-440b-bec7-ff59643095d2]", none},
+		{"freeswitch", fsDateCPU + "[INFO] sofia.c:10472 sofia/internal/123@203.0.113.141:64458 receiving invite from 203.0.113.141:64458 version: 1.11.1 -release 64bit call-id: x",
+			map[string]string{"sip-scanners": "203.0.113.141"}},
 		{"freeswitch", fsDateCPU + "[INFO] sofia.c:10472 sofia/internal/123@[2001:db8::7] receiving invite from [2001:db8::7]:5060 version: 1.11.1 -release 64bit call-id: x",
 			map[string]string{"sip-scanners": "2001:db8::7"}},
 		// From header names one address, the INVITE came from another: ban the sender.
@@ -691,7 +691,7 @@ func TestSmtpSaslFailureUsername(t *testing.T) {
 	e := cfg.Filters.Filters["smtp-sasl-failure"]
 	f := matcher.Filter{Name: "smtp-sasl-failure", Pattern: regexp.MustCompile(e.Pattern), Capture: e.CompiledCapture}
 	for line, want := range map[string][2]string{
-		"Dec  1 09:39:02 isp postfix/smtpd[20188]: warning: unknown[62.60.134.183]: SASL LOGIN authentication failed: (reason unavailable), sasl_username=test002":     {"62.60.134.183", "test002"},
+		"Dec  1 09:39:02 mail postfix/smtpd[20188]: warning: unknown[203.0.113.183]: SASL LOGIN authentication failed: (reason unavailable), sasl_username=test002":    {"203.0.113.183", "test002"},
 		"Nov  3 08:15:01 mail postfix/smtpd[4242]: warning: mx.example.net[2001:db8::3]: SASL PLAIN authentication failed: , sasl_username=david@example.org":          {"2001:db8::3", "david@example.org"},
 		"Nov  3 08:15:01 mail postfix/smtpd[4242]: warning: unknown[192.0.2.9]: SASL LOGIN authentication failed: UGFzc3dvcmQ6":                                        {"192.0.2.9", ""},
 		"Nov  3 08:15:01 mail postfix/submission/smtpd[4242]: warning: unknown[192.0.2.8]: SASL LOGIN authentication failed: Connection lost to authentication server": {"192.0.2.8", ""},

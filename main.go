@@ -37,18 +37,18 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dsamms/band/config"
-	"github.com/dsamms/band/database"
-	"github.com/dsamms/band/evaluator"
-	"github.com/dsamms/band/executor"
-	"github.com/dsamms/band/logwatcher"
-	"github.com/dsamms/band/matcher"
-	"github.com/dsamms/band/peer"
-	"github.com/dsamms/band/server"
+	"github.com/bsdadmin-org/band/config"
+	"github.com/bsdadmin-org/band/database"
+	"github.com/bsdadmin-org/band/evaluator"
+	"github.com/bsdadmin-org/band/executor"
+	"github.com/bsdadmin-org/band/logwatcher"
+	"github.com/bsdadmin-org/band/matcher"
+	"github.com/bsdadmin-org/band/peer"
+	"github.com/bsdadmin-org/band/server"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "0.9.0-dev"
+var version = "0.9.1-dev"
 
 // pruneInterval is how often old violation history is deleted.
 const pruneInterval = time.Hour
