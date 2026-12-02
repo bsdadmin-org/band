@@ -1,79 +1,52 @@
 # band
 
-band watches log files on FreeBSD, rate-limits suspicious events per source
-IP, and runs actions (log, email, pf block) when a limit is reached. Bans
-expire automatically. Status is available over a small REST API, which can
-also listen on a public address over HTTPS. Several band servers can share
-their bans as peers.
+band protects a FreeBSD server from brute-force logins and scanners. It
+watches log files, counts suspicious events per source address, and when
+an address passes a limit, runs actions: write to its log, send email,
+block the address with pf for a while, or run a command. Bans expire by
+themselves and survive restarts.
+
+- Rules for sshd, Postfix, Dovecot, nginx, WordPress, Magento, Roundcube,
+  ISPConfig, FreeSWITCH, MySQL and MariaDB, ready to switch on.
+- One configuration syntax, in the style of nginx.conf; every mistake is
+  reported with its file and line before band does anything.
+- Repeat offenders get longer bans.
+- A REST API and commands (`band bans`, `band ban`, `band unban`) to list,
+  make and lift bans; the API can listen on a public address over HTTPS.
+- Several band servers can share their bans as peers.
+
+band runs on FreeBSD 15. It is licensed under the BSD 2-Clause license.
+
+## Install
+
+When band is in the FreeBSD ports tree, as `security/band`, install it
+with:
 
 ```
-logwatcher  ->  matcher  ->  evaluator  ->  executor
-(new lines)     (regex)      (rate limit,    (log / email /
-                             SQLite)         pf / exec)
+pkg install band
 ```
 
-## Layout
-
-| Path | Purpose |
-|---|---|
-| `main.go` | flags, startup, wiring, shutdown |
-| `client.go` | the `bans`, `ban` and `unban` commands |
-| `config/` | parses the configuration syntax (`directive.go`), loads and validates the files |
-| `logwatcher/` | follows files and wildcards through rotation |
-| `matcher/` | two-phase regex matching, named captures |
-| `evaluator/` | per-IP rate limiting against SQLite |
-| `executor/` | runs actions, expires bans, keeps pf in step with the database |
-| `pf/` | pf anchors, tables and rules via pfctl |
-| `tools/mkpkg.sh`, `tools/mkrepo.sh` | FreeBSD package and repository (`make package`, `make repo`) |
-| `tools/mkport.sh`, `tools/set-module-path.sh` | the FreeBSD port (`make port`) |
-| `man/` | the manual pages band(8) and band.conf(5) |
-| `CLAUDE.md` | project conventions and design decisions, for working on band with Claude Code |
-| `database/` | SQLite schema and queries |
-| `server/` | REST API |
-| `conf/` | sample configuration (see Configuration files) |
-| `rc.d/band` | rc(8) script (runs band under daemon(8)) |
-| `newsyslog/` | rotation entry for band's own log |
-| `tools/install-conf.sh` | installs the configuration without overwriting your changes |
-| `e2e/` | end-to-end checks of the built binary, with stand-in pfctl and MTA |
-
-## Build
-
-Requires Go 1.23 or later (`pkg install go`).
+or from the ports tree:
 
 ```
+cd /usr/ports/security/band
+make install clean
+```
+
+Until then, install it from source.
+
+### From source
+
+Building needs Go 1.23 or later (`pkg install go`):
+
+```
+git clone https://github.com/bsdadmin-org/band.git
 cd band
-go mod tidy        # first build only: downloads modules, writes go.sum
-make               # stripped binary ./band
-make test          # go vet + unit tests
-make e2e           # end-to-end checks against ./band (about two minutes)
+make
+make install        # as root
 ```
 
-`make e2e` runs the built binary with stand-ins for pfctl, the MTA and an
-exec command (`e2e/fakes`): bans restored at startup, matching lines, bans
-by hand, exec arguments, every API status, two SIGTERMs, a busy API port,
-concurrent operation, and log rotation, truncation and new wildcard files.
-`make e2e-race` does the same with a race-detector build.
-
-## Try it without installing
-
-Copy `conf/` somewhere, point `logs.conf` at a test file, and run in the
-foreground (Ctrl+C to stop):
-
-```
-./band -t -c conf      # check configuration only
-./band -v -c conf      # run; -v logs every match with its count
-```
-
-Note that `band.conf` sets the database to `/var/db/band/band.db`. For a
-test run as a normal user, point `database` somewhere writable.
-
-## Install (as root)
-
-```
-make install
-```
-
-This installs:
+`make install` installs:
 
 - `/usr/local/sbin/band`
 - `/usr/local/etc/rc.d/band`
@@ -82,183 +55,42 @@ This installs:
 - the configuration in `/usr/local/etc/band` (see Configuration files and
   Upgrades below; files you have edited are never overwritten).
 
-Then:
-
-1. Edit `/usr/local/etc/band/band.conf`: set the `user` secret, `to` in
-   the `email` block, and add your own address to `ignore`.
-2. Check the rules to run in `rules.local` (see below). The shipped file
-   enables the sshd and mail authentication-failure rules, postscreen and
-   mail rejects, and three nginx rules (binary requests, path traversal,
-   excessive 40x); comment out the ones for software you do not run, and
-   uncomment others you want.
-3. Add the band anchors to pf.conf (below) and reload pf.
-4. Enable and start:
+To try a configuration before installing, copy `conf/` somewhere, point
+`logs.conf` at a test file, and run band in the foreground (Ctrl+C to
+stop):
 
 ```
+./band -t -c conf      # check the configuration only
+./band -v -c conf      # run; -v logs every match with its count
+```
+
+`band.conf` sets the database to `/var/db/band/band.db`; for a test run as
+a normal user, point `database` somewhere writable.
+
+## Getting started
+
+1. Edit `/usr/local/etc/band/band.conf`: set the `user` secret, `to` in
+   the `email` block, and add your own address to `ignore`. Keep the file
+   mode 0600.
+2. Check the rules to run in `rules.local` (see Choosing rules). The
+   shipped file enables the sshd and mail authentication-failure rules,
+   postscreen and mail rejects, and three nginx rules (binary requests,
+   path traversal, excessive 40x); comment out the ones for software you
+   do not run, and uncomment others you want.
+3. Add the band anchors to `/etc/pf.conf` (see pf setup) and reload pf.
+4. Check the configuration, then enable and start band:
+
+```
+band -t
 sysrc band_enable=YES
-service band configtest
 service band start
 tail -f /var/log/band.log
 ```
 
-`service band start` runs the config check first and refuses to start on
-an error. `band -t` also lists which rules are enabled and which are not.
-
-## Packages
-
-To install band on other servers, build a FreeBSD package and serve it
-from a pkg(8) repository of your own. No ports tree is needed; the build
-host needs Go and pkg.
-
-```
-make package                          # packages/FreeBSD:15:amd64/band-0.9.1.pkg
-make package GOARCH=arm64             # packages/FreeBSD:15:aarch64/band-0.9.1.pkg
-make repo REPO_KEY=/root/band-repo.key
-```
-
-The binary is pure Go and static, so one host can build packages for every
-architecture. The package's ABI says which FreeBSD it installs on: by
-default this host's major version; `PKG_ABI=FreeBSD:14:amd64` builds for
-another. `PKG_MAINTAINER` and `PKG_WWW` set those fields in the package.
-
-The package installs the same files as `make install`, plus the
-documentation in `/usr/local/share/doc/band`. The configuration works as
-with FreeBSD ports:
-
-| File | Install | Upgrade | Removal |
-|---|---|---|---|
-| `band.conf`, `logs.conf`, `actions.conf`, `rules.local` | copied from `FILE.sample` | not edited: replaced by the new default. Edited: kept, with the new default in `FILE.sample` | removed only if not edited |
-| `filters.d/*.conf`, `rules.d/*.conf` | installed | replaced | removed |
-| `filters.d/local.conf`, `rules.d/local.conf` (yours) | | kept | kept |
-
-pkg prints what to do next after an install (pf.conf, `band -t`, rc.conf),
-and after an upgrade reminds you to restart band (`service band
-restart`).
-
-### A repository
-
-`make repo` runs `pkg repo` in each `packages/ABI` directory, signing the
-catalogue with `REPO_KEY` when given. Make the key pair once, and keep the
-private key on the build host only:
-
-```
-openssl genrsa -out /root/band-repo.key 4096
-chmod 0400 /root/band-repo.key
-openssl rsa -in /root/band-repo.key -pubout -out band-repo.pub
-```
-
-Publish `packages/` on a web server, e.g. as
-`https://pkg.example.com/band/`, so that each `FreeBSD:15:amd64`
-directory is reachable under it. On each server, install the public key
-as `/usr/local/etc/ssl/band-repo.pub`, then create
-`/usr/local/etc/pkg/repos/band.conf`:
-
-```
-band: {
-  url: "https://pkg.example.com/band/${ABI}",
-  signature_type: "pubkey",
-  pubkey: "/usr/local/etc/ssl/band-repo.pub",
-  enabled: yes
-}
-```
-
-and install:
-
-```
-pkg update
-pkg install band
-```
-
-From then on, a new version is `make package` and `make repo` on the
-build host, then `pkg upgrade band` and `service band restart` on each
-server. pkg refuses a catalogue whose signature does not match the key
-(`Invalid signature, removing repository`). For an unsigned repository,
-leave out `REPO_KEY` and write `signature_type: "none"` without `pubkey`.
-
-A single package can also be installed without a repository:
-`pkg add band-0.9.1.pkg`.
-
-On a server where band was installed with `make install`, installing the
-package keeps your configuration (the files exist, so nothing is copied
-over them). `/usr/local/share/examples/band`, which only `make install`
-uses, can then be deleted.
-
-`make test-package` (as root) builds two versions of the package, signs
-them into a repository, and installs, upgrades and removes band with pkg
-in a scratch directory, checking the table above.
-
-## A FreeBSD port
-
-`make port` writes the port, `security/band`, for submitting to the
-FreeBSD ports tree. No port of that name exists yet. The port fetches the
-release through the Go module proxy (`USES=go:modules`, `GO_MODULE`), so
-band must first be published in a public repository, with its module path
-naming it:
-
-1. Create the repository (e.g. `github.com/ACCOUNT/band`), then in this
-   tree:
-
-   ```
-   sh tools/set-module-path.sh github.com/ACCOUNT/band
-   go mod tidy
-   make test e2e
-   ```
-
-   Commit everything, `go.sum` included, push, and tag the release:
-   `git tag v0.9.1 && git push origin v0.9.1`. The tag must match
-   `VERSION` in the Makefile.
-
-2. Write the port:
-
-   ```
-   make port PORT_MAINTAINER=you@example.com
-   ```
-
-   This writes `port/security/band`: the Makefile, `pkg-descr`,
-   `pkg-plist` (listing the files of `conf/` as they are now),
-   `pkg-message` and the rc script. The maintainer address is the one
-   FreeBSD will contact about the port.
-
-3. In a ports tree (`git clone https://git.FreeBSD.org/ports.git
-   /usr/ports`), copy it to `/usr/ports/security/band`, add
-   `SUBDIR += band` to `/usr/ports/security/Makefile` in alphabetical
-   order, and make `distinfo`:
-
-   ```
-   cd /usr/ports/security/band
-   make makesum
-   ```
-
-4. Test it, as the Porter's Handbook asks:
-
-   ```
-   pkg install portlint portfmt poudriere
-   portlint -AC
-   portclippy Makefile
-   make stage stage-qa check-plist
-   poudriere testport -j JAIL -p PORTSTREE -o security/band
-   ```
-
-   then install the package in a test jail and check that `band -t`
-   works, `band.conf` is mode 0600, and the manual pages open.
-
-5. Submit it: commit in the ports tree and make a patch,
-
-   ```
-   git add security/band security/Makefile
-   git commit -m "security/band: New port" -m "band watches log files ..."
-   git format-patch -1
-   ```
-
-   and attach the patch to a new bug at <https://bugs.freebsd.org>,
-   product "Ports & Packages", component "Individual Port(s)", with the
-   summary `[NEW PORT] security/band: Ban abusive addresses found in
-   logs, with pf`. A committer reviews it; this can take from days to
-   months.
-
-For each later release: tag it, run `make port` again, copy it over the
-port, run `make makesum`, test, and submit the patch as an update
-(`security/band: Update to 0.9.2`).
+`band -t` lists which rules are enabled and which are not, and shows each
+enabled rule as it will run. `service band start` runs the same check
+first and refuses to start on an error; `service band configtest` runs it
+on its own.
 
 ## Configuration files
 
@@ -418,9 +250,6 @@ so an upgrade that improves the rule still reaches them:
 | `log NAME;` | reads a different entry from `logs.conf` |
 | `repeat [factor N] [lookback D] [max D];` | sets those parts of repeat-offender handling; one left out keeps the rule's value. Rules without a `repeat` line use `repeat` in `band.conf` |
 
-The blocks are generated from `rules.d/` (`BAND_UPDATE_SAMPLES=1 go test
-./config` rewrites them), and a test fails if they fall out of step.
-
 An override does not enable a rule; enable it as well. Overriding a rule
 that does not exist, or a variable none of its filters takes, stops band
 from starting, and the usual mistakes are explained in `rules.local`'s
@@ -450,32 +279,44 @@ does not ship. Enable your rules in `rules.local` like any other.
 
 ### Upgrades
 
-`make install` also puts a copy of every shipped config file in
-`/usr/local/share/examples/band`. That copy is what was installed last
-time, so on the next install each file in `/usr/local/etc/band` is:
+The files in `filters.d/` and `rules.d/` are band's, and an upgrade
+replaces them, so new and fixed filters and rules arrive without any work.
+`band.conf`, `logs.conf`, `actions.conf` and `rules.local` are yours. As
+with other FreeBSD ports, each keeps a `.sample` of the current shipped
+version beside it, so you can see what changed with
+`diff -u logs.conf logs.conf.sample`. Your own `filters.d/local.conf` and
+`rules.d/local.conf` are never touched.
 
-| Installed file | What happens |
-|---|---|
-| missing | installed |
-| the same as the copy in `share/examples/band` (you never edited it) | replaced with the new version |
-| different from that copy (you edited it) | kept |
+| File | Install | Upgrade | Removal |
+|---|---|---|---|
+| `band.conf`, `logs.conf`, `actions.conf`, `rules.local` | copied from `FILE.sample` | not edited: replaced by the new default. Edited: kept, with the new default in `FILE.sample` | removed only if not edited |
+| `filters.d/*.conf`, `rules.d/*.conf` | installed | replaced | removed |
+| `filters.d/local.conf`, `rules.d/local.conf` (yours) | | kept | kept |
 
-So an upgrade brings new and fixed filters and rules without touching any
-file you have changed.
+After an upgrade, check the configuration and restart band:
 
-`filters.d/` and `rules.d/` hold only band's files, with no `.sample`
-copies. If you have edited one of them and a new version ships, the
-install keeps your file, puts the new version beside it as `FILE.sample`
-and says so. A file you edited stops receiving updates, which is why
-settings belong in `rules.local`: compare the two
+```
+band -t
+service band restart
+```
+
+Rules an upgrade adds start out switched off; `band -t` lists them, and
+CHANGES.md (in `/usr/local/share/doc/band`) says what each version changed.
+
+When installed from source, `make install` works out which files you have
+edited from a copy of the last installed version, kept in
+`/usr/local/share/examples/band`. If you have edited a file in
+`filters.d/` or `rules.d/`, it keeps your file, puts the new version
+beside it as `FILE.sample` and says so. A file you edited stops receiving
+updates, which is why settings belong in `rules.local`: compare the two
 (`diff -u rules.d/mail.conf rules.d/mail.conf.sample`), move your changes
 into an override, and copy the `.sample` over the file. The next install
 then removes the `.sample`.
 
-`band.conf`, `logs.conf`, `actions.conf` and `rules.local` are yours to
-edit. As with FreeBSD ports, each keeps a `.sample` of the current shipped
-version beside it, so you can see what changed with
-`diff -u logs.conf logs.conf.sample`.
+Moving from a source install to the package keeps your configuration (the
+files exist, so nothing is copied over them).
+`/usr/local/share/examples/band`, which only `make install` uses, can then
+be deleted.
 
 ### Moving from YAML (0.7.x)
 
@@ -501,8 +342,8 @@ will not start with YAML files. The settings map one to one:
 The single-file `filters.conf` and `rules.conf` layout from before 0.5.0
 and the `log-only` action name are no longer read.
 
-The shipped `filters.d/` and `rules.d/` files are replaced by
-`make install` as usual. Your own `band.conf`, `logs.conf`, `actions.conf`
+The shipped `filters.d/` and `rules.d/` files are replaced by the
+upgrade as usual. Your own `band.conf`, `logs.conf`, `actions.conf`
 and `rules.local` are kept, so rewrite them from the `.sample` files
 beside them, then check with `band -t`. The database carries over
 unchanged.
@@ -942,7 +783,7 @@ email email-noc to noc@example.com;
 - Blocking logins: `smtp-sasl-bad-user` matches whole logins (usernames
   or full email addresses) and `smtp-sasl-bad-domain` matches every
   address at a domain. `rules.d/README` has a table of example entries
-  showing what each one blocks; `make test` checks every example.
+  showing what each one blocks.
 - Misspelled directives and keywords are errors (`action block-ssh bantme 1h;`
   fails at startup, naming the line).
 - A rule's limit counts matches from one IP within the window. When the
@@ -963,3 +804,14 @@ newsyslog rotates it and signals daemon(8), which reopens the file.
 band runs as root by default because it reads `/var/log/maillog` and
 `/var/log/auth.log` and runs
 `pfctl`. That is the simplest setup for a first deployment.
+
+## More
+
+- band(8) and band.conf(5) are the reference for the commands and every
+  setting.
+- `filters.d/README` and `rules.d/README`, in `/usr/local/etc/band`,
+  explain how to write filters and rules of your own.
+- CHANGES.md lists what each version changed.
+- Report problems and ask questions at
+  <https://github.com/bsdadmin-org/band/issues>.
+- DEVELOPING.md, in the source tree, is for working on band itself.

@@ -85,7 +85,7 @@ abi=$(ls "$work/pkgs")
 check "the package is in OUTDIR/ABI" '[ -f "$work/pkgs/$abi/band-1.0.0.pkg" ]'
 check "mkrepo.sh writes the catalogue" '[ -f "$work/pkgs/$abi/meta.conf" ] && [ -f "$work/pkgs/$abi/packagesite.pkg" ]'
 
-# The repository file a client would have, as in README.md.
+# The repository file a client would have, as in DEVELOPING.md.
 mkdir -p "$work/repos.d"
 cat > "$work/repos.d/band.conf" <<EOF
 band: {

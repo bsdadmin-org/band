@@ -13,7 +13,7 @@
 # tools/set-module-path.sh once, publish the tree there, and tag the
 # release vVERSION. The port is written to OUTDIR/security/band, with its
 # pkg-plist listing the files of conf/ as they are now. distinfo is made
-# on FreeBSD with "make makesum" (see README.md, "A FreeBSD port").
+# on FreeBSD with "make makesum" (see DEVELOPING.md, "The FreeBSD port").
 
 set -e
 

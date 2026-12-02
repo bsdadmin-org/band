@@ -5,9 +5,11 @@ abusive events per source address, and bans addresses with pf anchors. It
 has a REST API (optionally public over HTTPS), CLI commands (`bans`, `ban`,
 `unban`, `peers`), and can share bans with peer band servers.
 
-README.md is the full user documentation; CHANGES.md records every
-change and the reasons for it. Read both before larger changes. The man
-pages are man/band.8 and man/band.conf.5.
+README.md is the user documentation, written for people who run band;
+keep developer material out of it. DEVELOPING.md covers the source layout,
+building and testing, packages, the port and releases. CHANGES.md records
+every change and the reasons for it. Read them before larger changes. The
+man pages are man/band.8 and man/band.conf.5.
 
 ## Platform and conventions
 
@@ -86,7 +88,7 @@ Run the whole suite, race builds included, before calling work done.
   `vVERSION` matching VERSION in the Makefile. Never move a pushed tag.
 - The port steps (makesum, portlint, portclippy, stage-qa, check-plist,
   poudriere testport, submitting with git format-patch to
-  bugs.freebsd.org) are in README.md, "A FreeBSD port". They need a
+  bugs.freebsd.org) are in DEVELOPING.md, "The FreeBSD port". They need a
   FreeBSD host.
 - License: BSD 2-Clause (LICENSE, and SPDX lines in the man pages).
 

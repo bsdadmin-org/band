@@ -15,7 +15,7 @@
 #                   in a scratch directory (run as root)
 #   make port       write the FreeBSD port, port/security/band, for this
 #                   version (PORT_MAINTAINER=you@example.com; see
-#                   README.md, "A FreeBSD port")
+#                   DEVELOPING.md, "The FreeBSD port")
 
 PREFIX?=	/usr/local
 VERSION?=	0.9.1

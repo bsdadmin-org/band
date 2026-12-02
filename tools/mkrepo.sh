@@ -16,7 +16,8 @@
 #
 # Then publish PKGDIR on any web server, so that
 # https://pkg.example.com/band/FreeBSD:15:amd64/ is PKGDIR/FreeBSD:15:amd64,
-# and give clients the repository file in README.md ("Packages").
+# and give clients the repository file in DEVELOPING.md ("Packages and a
+# repository of your own").
 
 set -e
 
@@ -45,5 +46,5 @@ if [ $found = 0 ]; then
 	exit 1
 fi
 if [ -z "$key" ]; then
-	echo "note: the repository is not signed; clients need signature_type: \"none\" (see README.md)"
+	echo "note: the repository is not signed; clients need signature_type: \"none\" (see DEVELOPING.md)"
 fi

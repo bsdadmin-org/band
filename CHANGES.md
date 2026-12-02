@@ -4,6 +4,10 @@
   port; it was sysutils/band, and its categories are now just security.
   `pkg upgrade` from a band package of 0.9.1 or earlier moves it to the
   new origin by itself; tools/test-mkpkg.sh checks that it does.
+- **README.md is for people who run band.** It starts with what band
+  does, how to install it and the first steps; the source layout,
+  building and testing, packages and repositories, the FreeBSD port and
+  releasing move to the new DEVELOPING.md.
 
 # Changes in 0.9.1
 
