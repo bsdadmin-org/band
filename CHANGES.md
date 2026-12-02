@@ -8,6 +8,18 @@
   does, how to install it and the first steps; the source layout,
   building and testing, packages and repositories, the FreeBSD port and
   releasing move to the new DEVELOPING.md.
+- **README.md is written for a first install.** Its examples match the
+  sample files (the API on port 18080; `var` lines in overrides), the
+  sections on upgrades and moving from YAML are gone, "Your own filters
+  and rules" shows a complete example, and "pf setup" only says what
+  `/etc/pf.conf` needs. band's message for a YAML file no longer points to
+  README.md. The setup steps come first (Install, Getting started, pf
+  setup, Choosing rules), with links to the sections they refer to; the
+  details follow.
+- **The examples use port 18443 for HTTPS**, in band.conf, band.conf(5)
+  and README.md (it was 8443), beside 18080 for the local API, to keep
+  clear of ports other software uses. Nothing listens there unless you
+  add the `listen` line.
 
 # Changes in 0.9.1
 

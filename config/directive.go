@@ -4,7 +4,7 @@ package config
 // of nginx.conf:
 //
 //	# a comment
-//	listen 127.0.0.1 8080;
+//	listen 127.0.0.1 18080;
 //	email {
 //	    to admin@example.com;
 //	}

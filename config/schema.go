@@ -34,8 +34,7 @@ func readDirectives(path string) ([]*Directive, error) {
 	}
 	if line := yamlLine(string(data)); line > 0 {
 		return nil, errAt(line, "this file is in the YAML format of band 0.7, which band 0.8 no longer reads; "+
-			"rewrite it in the new syntax (make install leaves the shipped version beside it as %s.sample; "+
-			"see \"Moving from YAML\" in README.md)", filepath.Base(path))
+			"rewrite it in the new syntax, starting from the shipped version beside it, %s.sample", filepath.Base(path))
 	}
 	return ParseDirectives(string(data))
 }

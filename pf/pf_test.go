@@ -204,14 +204,14 @@ func loadListeners(t *testing.T, bandConf string) []config.ListenConfig {
 func TestAPIRuleset(t *testing.T) {
 	ls := loadListeners(t, `
 listen 127.0.0.1 8080;
-listen 203.0.113.5 8443 allow 198.51.100.0/24;
+listen 203.0.113.5 18443 allow 198.51.100.0/24;
 listen :: 9443;
-peer mx2 { url http://192.0.2.10:8443; secret "a long enough secret"; address 192.0.2.16/28 2001:db8:10::/64; }
-peer mx3 { url http://[2001:db8::3]:8443; secret "another long secret!"; }
+peer mx2 { url http://192.0.2.10:18443; secret "a long enough secret"; address 192.0.2.16/28 2001:db8:10::/64; }
+peer mx3 { url http://[2001:db8::3]:18443; secret "another long secret!"; }
 `)
 	want := `table <allow_1> const { 127.0.0.0/8 ::1 198.51.100.0/24 192.0.2.16/28 2001:db8:10::/64 192.0.2.10 2001:db8::3 }
-pass in quick proto tcp from <allow_1> to 203.0.113.5 port 8443
-block drop in quick proto tcp from any to 203.0.113.5 port 8443
+pass in quick proto tcp from <allow_1> to 203.0.113.5 port 18443
+block drop in quick proto tcp from any to 203.0.113.5 port 18443
 table <allow_2> const { 127.0.0.0/8 ::1 192.0.2.16/28 2001:db8:10::/64 192.0.2.10 2001:db8::3 }
 pass in quick proto tcp from <allow_2> to any port 9443
 block drop in quick proto tcp from any to any port 9443
@@ -226,8 +226,8 @@ block drop in quick proto tcp from any to any port 9443
 
 func TestLoadAPIAndClear(t *testing.T) {
 	fw, dir := newFake(t)
-	rules, err := fw.LoadAPI("table <allow_1> const { ::1 }\npass in quick proto tcp from <allow_1> to any port 8443\n" +
-		"block drop in quick proto tcp from any to any port 8443\n")
+	rules, err := fw.LoadAPI("table <allow_1> const { ::1 }\npass in quick proto tcp from <allow_1> to any port 18443\n" +
+		"block drop in quick proto tcp from any to any port 18443\n")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,7 @@ package config
 // peer blocks in band.conf: other band servers that share bans.
 //
 //	peer mx2 {
-//	    url     https://mx2.example.com:8443;
+//	    url     https://mx2.example.com:18443;
 //	    secret  "a long random string, the same in mx2's band.conf";
 //	    address 192.0.2.10 2001:db8::10;
 //	    ca      /usr/local/etc/band/tls/mx2.pem;
@@ -32,7 +32,7 @@ import (
 // PeerConfig is another band server that bans are shared with.
 type PeerConfig struct {
 	Name   string
-	URL    string // base URL of the peer's API, e.g. https://mx2.example.com:8443
+	URL    string // base URL of the peer's API, e.g. https://mx2.example.com:18443
 	Secret string
 
 	// Addresses are the peer's own addresses and networks, IPv4 or IPv6,
@@ -69,7 +69,7 @@ const minPeerSecret = 16
 
 // readPeer reads one peer block.
 func (cfg *BandConfig) readPeer(d *Directive) error {
-	const example = `peer mx2 { url https://mx2.example.com:8443; secret "..."; }`
+	const example = `peer mx2 { url https://mx2.example.com:18443; secret "..."; }`
 	if len(d.Args) >= 1 && net.ParseIP(d.Args[0].Text) != nil && !d.HasBlock {
 		return errAt(d.Line, "peer: band 0.9 writes a peer as a block with a name, e.g. %s", example)
 	}
@@ -120,7 +120,7 @@ func (cfg *BandConfig) readPeer(d *Directive) error {
 			u, err := url.Parse(v)
 			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 				(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
-				return argErr(c, 0, "%surl must be like https://mx2.example.com:8443, not %s", prefix, c.Args[0].Raw)
+				return argErr(c, 0, "%surl must be like https://mx2.example.com:18443, not %s", prefix, c.Args[0].Raw)
 			}
 			p.URL = u.Scheme + "://" + u.Host
 		case "secret":
@@ -191,7 +191,7 @@ func (cfg *BandConfig) readPeer(d *Directive) error {
 		return errAt(d.Line, `%sneeds a secret, e.g. secret "a long random string";`, prefix)
 	}
 	if p.Send && p.URL == "" {
-		return errAt(d.Line, "%sneeds a url to send to, e.g. url https://mx2.example.com:8443; (or send no;)", prefix)
+		return errAt(d.Line, "%sneeds a url to send to, e.g. url https://mx2.example.com:18443; (or send no;)", prefix)
 	}
 	if p.URL != "" {
 		u, _ := url.Parse(p.URL)

@@ -52,8 +52,7 @@ make install        # as root
 - `/usr/local/etc/rc.d/band`
 - `/usr/local/etc/newsyslog.conf.d/band.conf`
 - the manual pages band(8) and band.conf(5)
-- the configuration in `/usr/local/etc/band` (see Configuration files and
-  Upgrades below; files you have edited are never overwritten).
+- the configuration in `/usr/local/etc/band` (see [Configuration files](#configuration-files)).
 
 To try a configuration before installing, copy `conf/` somewhere, point
 `logs.conf` at a test file, and run band in the foreground (Ctrl+C to
@@ -72,12 +71,14 @@ a normal user, point `database` somewhere writable.
 1. Edit `/usr/local/etc/band/band.conf`: set the `user` secret, `to` in
    the `email` block, and add your own address to `ignore`. Keep the file
    mode 0600.
-2. Check the rules to run in `rules.local` (see Choosing rules). The
-   shipped file enables the sshd and mail authentication-failure rules,
-   postscreen and mail rejects, and three nginx rules (binary requests,
-   path traversal, excessive 40x); comment out the ones for software you
-   do not run, and uncomment others you want.
-3. Add the band anchors to `/etc/pf.conf` (see pf setup) and reload pf.
+2. Check the rules to run in `rules.local` (see
+   [Choosing rules](#choosing-rules)). The shipped file enables the sshd
+   and mail authentication-failure rules, postscreen and mail rejects,
+   and three nginx rules (binary requests, path traversal, excessive
+   40x); comment out the ones for software you do not run, and uncomment
+   others you want.
+3. Add the band anchors to `/etc/pf.conf` and reload pf (see
+   [pf setup](#pf-setup)).
 4. Check the configuration, then enable and start band:
 
 ```
@@ -92,6 +93,64 @@ enabled rule as it will run. `service band start` runs the same check
 first and refuses to start on an error; `service band configtest` runs it
 on its own.
 
+## pf setup
+
+band blocks addresses with pf. Add these two lines to `/etc/pf.conf`, in
+this order, at the start of the filter rules: after any `nat` and `rdr`
+lines, before your own `block` and `pass` rules. If the server has no
+`/etc/pf.conf` yet, create it with just these two lines; pf passes
+everything that no rule blocks.
+
+```
+anchor "band-api"
+anchor "band/*"
+```
+
+If pf is not running yet, enable and start it:
+
+```
+sysrc pf_enable=YES
+service pf start
+```
+
+If it is already running, reload it:
+
+```
+pfctl -f /etc/pf.conf
+```
+
+That is all pf needs. band fills these anchors itself, and they never
+need changing when you change `actions.conf`. `band/*` holds the bans;
+`band-api` keeps band's API open to this host and the peers while
+blocking everyone else (see
+[Listening on a public address](#listening-on-a-public-address)). band
+warns in its log at startup if pf is disabled, or either line is missing
+or in the wrong order.
+
+To see what is blocked, use `band bans` (see
+[Banning by hand](#banning-by-hand)).
+
+## Choosing rules
+
+`rules.local` lists every rule. The shipped file enables a few that suit
+most mail and web servers, and leaves the rest commented out:
+
+```
+# ── sshd (rules.d/sshd.conf) ──
+#enable ssh-bad-users;
+enable ssh-auth-failures;
+# ── nginx (rules.d/nginx.conf) ──
+enable web-binary-requests;
+#enable web-scanners;
+...
+```
+
+Only the rules enabled there run, and only their logs are watched, so the
+files for software you do not run can stay. A name that is not defined
+stops band from starting, so a typo cannot quietly switch a rule off.
+`band -t` lists the rules that are enabled and those that are not. When
+you switch a rule off, its bans are lifted at the next start.
+
 ## Configuration files
 
 ```
@@ -99,22 +158,27 @@ on its own.
 ├── band.conf        global settings
 ├── logs.conf        log files rules can read
 ├── actions.conf     what a rule can do: log, email, pf block, exec
+├── rules.local      the rules band runs, and your settings for them
 ├── filters.d/       regex filters, one file per program
 │   ├── README       how to write filters
 │   ├── sshd.conf  postfix.conf  dovecot.conf  nginx.conf
 │   ├── wordpress.conf  magento.conf  roundcube.conf  ispconfig.conf
 │   └── freeswitch.conf  mysql.conf
-├── rules.d/         rules, one file per program
-│   ├── README       how to write rules and bad-users lists
-│   ├── sshd.conf  mail.conf  nginx.conf  wordpress.conf
-│   └── magento.conf  roundcube.conf  ispconfig.conf  freeswitch.conf  mysql.conf
-└── rules.local      the rules band runs, and your settings for them
+└── rules.d/         rules, one file per program
+    ├── README       how to write rules and bad-users lists
+    ├── sshd.conf  mail.conf  nginx.conf  wordpress.conf
+    └── magento.conf  roundcube.conf  ispconfig.conf  freeswitch.conf  mysql.conf
 ```
 
-The files in `filters.d/` and `rules.d/` are shipped with band and are
-not meant to be edited: upgrades replace them (see Upgrades). Everything
-specific to your server goes in `band.conf`, `rules.local`, and your own
-`filters.d/local.conf` or `rules.d/local.conf`.
+`band.conf`, `logs.conf`, `actions.conf` and `rules.local` are yours to
+edit. Each is installed as `FILE.sample` and copied to `FILE`, so the
+`.sample` beside it always shows the shipped version.
+
+The files in `filters.d/` and `rules.d/` are shipped with band; do not
+edit them. Change a shipped rule's settings with an override in
+`rules.local`, and put filters and rules of your own in
+`filters.d/local.conf` and `rules.d/local.conf` (see
+[Your own filters and rules](#your-own-filters-and-rules)).
 
 band reads every `*.conf` in `filters.d/` and `rules.d/`, in alphabetical
 order; other files there (`README`, `*.sample`, editor backups) are
@@ -123,19 +187,18 @@ files; a duplicate stops band from starting and names both files.
 
 ### Syntax
 
-Every file uses one syntax, in the style of nginx.conf:
+Every file uses one syntax, in the style of nginx.conf. From `band.conf`
+and `rules.local`:
 
 ```
 # a comment
-listen  127.0.0.1 8080;
+listen    127.0.0.1 18080;
 email {
-    to  postmaster@example.com;
+    to      postmaster@example.com;
 }
-rule ssh-bad-users {
-    log     authlog;
-    filter  ssh-bad-user bad-users='honeypot-user';
-    rate    2 in 10m;
-    action  block-ssh bantime 1h;
+override ssh-auth-failures {
+    rate   5 in 10m;
+    action block-ssh bantime 1h;
 }
 ```
 
@@ -144,7 +207,9 @@ rule ssh-bad-users {
   port ranges like `5060-5061`, addresses), `"strings"` (only `\"` and
   `\\` are escapes; they may span lines) or `'literal strings'` with no
   escapes at all, which is how regular expressions are written.
-- `name=value`, with no spaces around `=`, sets a filter variable.
+- In `rules.local`, `var NAME 'VALUE';` sets a filter variable. In a rule
+  of your own, the same is written on the `filter` line as `NAME='VALUE'`,
+  with no spaces around `=`.
 - Durations are `90` (seconds), `90s`, `5m`, `12h` or `7d`.
 - A value means what the directive that takes it says, so `no` is a user
   name in a list and a boolean in `kill_states`; nothing needs quoting to
@@ -154,8 +219,8 @@ Every mistake stops band before it does anything, naming the file, the
 line and what is allowed there:
 
 ```
-rules.d/sshd.conf: line 23: rule "ssh-bad-users": unknown directive "limt"; a rule takes log, filter, rate, action and repeat
-logs.conf: line 2: missing ";" after "log authlog /var/log/auth.log"
+configuration error: rules.local: line 68: override "ssh-auth-failures": unknown directive "limt"; an override takes log, var, rate, action and repeat
+configuration error: logs.conf: line 2: missing ";" after "log authlog /var/log/auth.log"
 ```
 
 Rules that are not enabled are checked exactly like enabled ones.
@@ -185,27 +250,6 @@ several paths names each row `LOG:PATH`.
 To have one rule read other files than its shipped log, give it another
 log in `rules.local` (`override RULE { log NAME; }`), where `NAME` is a
 log in `logs.conf` with the paths you want.
-
-### Choosing rules
-
-`rules.local` lists every rule. The shipped file enables a few that suit
-most mail and web servers, and leaves the rest commented out:
-
-```
-# ── sshd (rules.d/sshd.conf) ──
-#enable ssh-bad-users;
-enable ssh-auth-failures;
-# ── nginx (rules.d/nginx.conf) ──
-enable web-binary-requests;
-#enable web-scanners;
-...
-```
-
-Only the rules enabled there run, and only their logs are watched, so the
-files for software you do not run can stay. A name that is not defined
-stops band from starting, so a typo cannot quietly switch a rule off.
-Rules an upgrade adds start out switched off; `band -t` lists them. When
-you switch a rule off, its bans are lifted at the next start.
 
 ### Changing a rule's settings
 
@@ -239,8 +283,7 @@ override ssh-bad-users {
 }
 ```
 
-Only what you list changes; lines left commented keep the shipped value,
-so an upgrade that improves the rule still reaches them:
+Only what you list changes; lines left commented keep the shipped value:
 
 | Directive | Effect |
 |---|---|
@@ -256,97 +299,55 @@ from starting, and the usual mistakes are explained in `rules.local`'s
 own terms: `limit 3;` in an override is answered with
 `write rate 3 in DURATION;`.
 
-`band -t` prints every enabled rule as it will run, in the rules syntax
-(so it can be pasted into a rules file), with a comment on every line
-whose values came from `rules.local` or `band.conf`:
+`band -t` prints every enabled rule as it will run, in the rules syntax,
+with a comment on every line whose value came from `rules.local` or
+`band.conf`. For the override shown under [Syntax](#syntax):
 
 ```
-rule mail-bad-users {                                                              # rules.d/mail.conf
-    log     maillog;                                                               # /var/log/maillog
-    filter  smtp-sasl-bad-user bad-users='root|admin\d*|info|sales|support';       # rules.local
-    ...
-    rate    3 in 1m;                                                               # rules.local
-    repeat  factor 2 lookback 30d max 15d;                                         # band.conf
-    action  block-mail bantime 48h;                                                # rules.local
-    action  email-alert;                                                           # rules.local
+rule ssh-auth-failures {                     # rules.d/sshd.conf
+    log     authlog;                         # /var/log/auth.log
+    filter  ssh-auth-failure;
+    rate    5 in 10m;                        # rules.local
+    repeat  factor 1 lookback 30d max 15d;   # band.conf, off
+    action  block-ssh bantime 1h;            # rules.local
 }
 ```
 
 ### Your own filters and rules
 
-These go in `filters.d/local.conf` and `rules.d/local.conf`, which band
-does not ship. Enable your rules in `rules.local` like any other.
-
-### Upgrades
-
-The files in `filters.d/` and `rules.d/` are band's, and an upgrade
-replaces them, so new and fixed filters and rules arrive without any work.
-`band.conf`, `logs.conf`, `actions.conf` and `rules.local` are yours. As
-with other FreeBSD ports, each keeps a `.sample` of the current shipped
-version beside it, so you can see what changed with
-`diff -u logs.conf logs.conf.sample`. Your own `filters.d/local.conf` and
-`rules.d/local.conf` are never touched.
-
-| File | Install | Upgrade | Removal |
-|---|---|---|---|
-| `band.conf`, `logs.conf`, `actions.conf`, `rules.local` | copied from `FILE.sample` | not edited: replaced by the new default. Edited: kept, with the new default in `FILE.sample` | removed only if not edited |
-| `filters.d/*.conf`, `rules.d/*.conf` | installed | replaced | removed |
-| `filters.d/local.conf`, `rules.d/local.conf` (yours) | | kept | kept |
-
-After an upgrade, check the configuration and restart band:
+`rules.local` only enables rules and changes their settings; it cannot
+define a filter or a rule. Write new ones in `filters.d/local.conf` and
+`rules.d/local.conf`, which you create (band ships no files of those
+names), and enable each rule in `rules.local` like a shipped one. For a
+program that logs `login failed for USER from ADDRESS` to
+`/var/log/myapp.log`:
 
 ```
-band -t
-service band restart
+# logs.conf
+log myapp        /var/log/myapp.log;
+
+# filters.d/local.conf
+filter myapp-login-failure {
+    pattern 'login failed';
+    capture ' from (?P<ip>[0-9A-Fa-f:.]+)$';
+}
+
+# rules.d/local.conf
+rule myapp-login-failures {
+    log     myapp;
+    filter  myapp-login-failure;
+    rate    5 in 10m;
+    action  block-all bantime 1h;
+}
+
+# rules.local
+enable myapp-login-failures;
 ```
 
-Rules an upgrade adds start out switched off; `band -t` lists them, and
-CHANGES.md (in `/usr/local/share/doc/band`) says what each version changed.
-
-When installed from source, `make install` works out which files you have
-edited from a copy of the last installed version, kept in
-`/usr/local/share/examples/band`. If you have edited a file in
-`filters.d/` or `rules.d/`, it keeps your file, puts the new version
-beside it as `FILE.sample` and says so. A file you edited stops receiving
-updates, which is why settings belong in `rules.local`: compare the two
-(`diff -u rules.d/mail.conf rules.d/mail.conf.sample`), move your changes
-into an override, and copy the `.sample` over the file. The next install
-then removes the `.sample`.
-
-Moving from a source install to the package keeps your configuration (the
-files exist, so nothing is copied over them).
-`/usr/local/share/examples/band`, which only `make install` uses, can then
-be deleted.
-
-### Moving from YAML (0.7.x)
-
-band 0.8.0 replaces the YAML configuration with the syntax above; band
-will not start with YAML files. The settings map one to one:
-
-| YAML (0.7.x) | 0.8.0 |
-|---|---|
-| `server: {ip: 127.0.0.1, port: 8080}` | `listen 127.0.0.1 8080;` |
-| `database: {path: ..., retention: 30d}` | `database ...;` and `retention 30d;` |
-| `mta: {path: ...}` | `mta ...;` |
-| `email: defaults: {to: ...}` | `email { to ...; }` |
-| `pf: {pfctl: ..., defaults: {bantime: 1h}}` | `pf { pfctl ...; bantime 1h; }` |
-| `bans: ignore: [...]` | `ignore ...;` |
-| `bans: repeat: {factor: 2, ...}` | `repeat factor 2 ...;` |
-| `peers:` / `users:` lists | `peer NAME { ... }` blocks (see Peers) / `user NAME secret S;` lines |
-| `actions: block-ssh: {type: pf, ports: [22]}` | `pf block-ssh ports 22;` |
-| `kill_states: false` | `kill_states no` |
-| `logs: authlog: {path: ...}` | `log authlog ...;` |
-| `enabled: [- rule]` | `enable rule;` |
-| `override: rule: {rate: {limit: 3}}` | `override rule { rate 3 in WINDOW; }` (a rate gives both) |
-
-The single-file `filters.conf` and `rules.conf` layout from before 0.5.0
-and the `log-only` action name are no longer read.
-
-The shipped `filters.d/` and `rules.d/` files are replaced by the
-upgrade as usual. Your own `band.conf`, `logs.conf`, `actions.conf`
-and `rules.local` are kept, so rewrite them from the `.sample` files
-beside them, then check with `band -t`. The database carries over
-unchanged.
+Anchor the capture so it can only take the address the program logged,
+never one a client can put in the user name or URL; `filters.d/README`
+explains how, and `rules.d/README` describes every directive a rule
+takes. Check with `band -t`.
 
 ## MySQL and MariaDB
 
@@ -420,105 +421,6 @@ Things to know:
 
   band follows the rotation by itself either way.
 
-## pf setup
-
-band blocks addresses with `pf` actions defined in `actions.conf`:
-
-```
-pf block-mail ports 25 465 587 110 143 993 995 proto tcp;   # no ports: block everything
-```
-
-Each pf action gets its own anchor, `band/<action>`, holding a table named
-`banned` and one block rule that band generates from the action, e.g.
-
-```
-table <banned> persist
-block drop in quick proto tcp from <banned> to any port { 25, 465, 587, 110, 143, 993, 995 }
-```
-
-`/etc/pf.conf` needs two lines, in this order, at the start of the filter
-rules (after any `nat` and `rdr` lines, before your own `block` and
-`pass` rules). They never need changing when you add or edit actions:
-
-```
-anchor "band-api"
-anchor "band/*"
-```
-
-`band-api` controls who reaches band's own API (see Listening on a public
-address). For each listener not on loopback, band loads a table of the
-addresses allowed to connect (loopback, the peers' addresses and the
-listener's `allow` list), passes them to the listener's port, and blocks
-everyone else from it:
-
-```
-table <allow_1> const { 127.0.0.0/8 ::1 198.51.100.0/24 192.0.2.10 2001:db8::10 }
-pass in quick proto tcp from <allow_1> to 203.0.113.5 port 8443
-block drop in quick proto tcp from any to 203.0.113.5 port 8443
-```
-
-Because `band-api` comes first, a peer that a rule has banned in
-`band/*` still reaches the API, and nobody else reaches the port at all,
-so you do not need your own pass rule for it. With every listener on
-loopback, `band-api` stays empty. band clears it when it stops.
-
-Reload with `pfctl -f /etc/pf.conf`. band warns in its log at startup if
-pf is disabled, `anchor "band/*"` is missing, or (with a listener off
-loopback) `anchor "band-api"` is missing or comes after `anchor "band/*"`.
-
-Inspecting:
-
-```
-pfctl -a band -s Anchors                    # band's anchors
-pfctl -a band/block-mail -s rules           # the generated rule
-pfctl -a band/block-mail -t banned -T show  # addresses currently blocked
-```
-
-Port lists accept single ports and `low-high` ranges:
-`ports 80 443 8000-8100`.
-
-### pf defaults
-
-The `pf` block in `band.conf` sets values for pf actions and rules that
-leave them out. Anything set on the action or rule wins.
-
-```
-pf {
-    proto       tcp;    # for actions with ports but no proto (default tcp)
-    kill_states yes;    # the default; no keeps a banned IP's open connections
-    bantime     1h;     # unset: every rule must give pf actions a bantime
-}
-```
-
-`proto` never narrows an action without ports; those block every protocol
-unless the action sets `proto` itself.
-
-### Existing connections
-
-When an IP is banned, `kill_states` decides whether its existing
-connections are dropped, both at the moment of the ban and when band
-restores the ban at startup (pf's state table outlives band).
-
-pf passes a packet that belongs to an existing connection (a "state")
-before it checks any rule, so a ban only stops new connections unless the
-old ones are dropped. A UDP state lasts as long as packets keep arriving,
-so a scanner sending from one source port gets through a UDP block
-indefinitely; and one TCP connection can carry many login attempts
-(sshd, SMTP AUTH and IMAP all allow several).
-
-The default is therefore **yes** for every action. pf can only drop all of
-an address's connections, not those on particular ports, so a mail ban
-also cuts the address's web connections; for an address being banned, that
-is rarely a loss. Set `kill_states no` on an action, or in the `pf` block
-of `band.conf`, to keep connections open.
-
-To see whether a banned address is getting through on a state:
-
-```
-pfctl -ss | grep 192.0.2.1
-pfctl -k 192.0.2.1          # drop its states by hand
-```
-
 ## How bans are tracked
 
 band's database is the source of truth for bans; the pf tables are only a
@@ -545,6 +447,16 @@ time band starts or stops. Use your own pf table for permanent blocks.
 
 `exec` actions follow the same lifecycle with their `cmd`, `unban` and
 optional `flush` commands.
+
+### Open connections
+
+When band bans an address, it also drops the address's open connections
+(`kill_states yes`, the default). Otherwise a ban would only stop new
+connections, and one already open, such as an SSH or SMTP session that
+allows several login attempts, would carry on. pf can only drop all of an
+address's connections, so a mail ban also cuts its web connections. To
+keep them, write `kill_states no;` in the `pf` block of `band.conf`, or
+add `kill_states no` to an action in `actions.conf`.
 
 ## Ignore list and repeat offenders
 
@@ -614,7 +526,7 @@ from a peer's report.
 
 `/health` is open. Everything else needs HTTP Basic auth with a user from
 `band.conf`, except `/peer/reports`, which takes a peer's secret (see
-Peers).
+[Peers](#peers)).
 
 ```
 curl http://127.0.0.1:18080/health
@@ -633,10 +545,10 @@ curl -u admin:SECRET -X DELETE http://127.0.0.1:18080/bans/192.0.2.1
 
 `listen` may be given more than once. Every listener takes connections
 only from loopback, the peers' addresses and its own `allow` list. pf
-enforces this through the `band-api` anchor (see pf setup), passing those
+enforces this through the `band-api` anchor in pf.conf, passing those
 addresses first, even when band has banned them, and blocking everyone
 else from the port. band also closes any other connection itself as soon
-as it arrives, before TLS or HTTP, and logs it (`server: refused 192.0.2.1 on 203.0.113.5:8443: not loopback, a
+as it arrives, before TLS or HTTP, and logs it (`server: refused 192.0.2.1 on 203.0.113.5:18443: not loopback, a
 peer or in allow`). So a listener without `allow` serves this host and
 the peers only, and `allow` adds, say, an admin network.
 
@@ -645,8 +557,8 @@ A plain listener sends passwords unencrypted, so keep it on 127.0.0.1
 anything that crosses a network:
 
 ```
-listen 127.0.0.1 18080;
-listen 203.0.113.5 8443 tls allow 198.51.100.0/24;
+listen    127.0.0.1 18080;
+listen    203.0.113.5 18443 tls allow 198.51.100.0/24;
 tls {
     cert /usr/local/etc/band/tls/fullchain.pem;
     key  /usr/local/etc/band/tls/privkey.pem;
@@ -703,13 +615,13 @@ reports, as they act on log lines.
 Each server lists the other in `band.conf`, with the same secret:
 
 ```
-# on mx1                                  # on mx2
-peer mx2 {                                peer mx1 {
-    url     https://mx2.example.com:8443;     url     https://mx1.example.com:8443;
-    secret  "SAME-LONG-SECRET";               secret  "SAME-LONG-SECRET";
-    address 192.0.2.20;                       address 192.0.2.10;
-    manual  block-all bantime 1d;             manual  block-all bantime 1d;
-}                                         }
+# on mx1                                      # on mx2
+peer mx2 {                                    peer mx1 {
+    url     https://mx2.example.com:18443;        url     https://mx1.example.com:18443;
+    secret  "SAME-LONG-SECRET";                   secret  "SAME-LONG-SECRET";
+    address 192.0.2.20;                           address 192.0.2.10;
+    manual  block-all bantime 1d;                 manual  block-all bantime 1d;
+}                                             }
 ```
 
 | Setting | Meaning |
@@ -794,7 +706,7 @@ email email-noc to noc@example.com;
 - Violation history older than `retention` (default 30d) is deleted
   hourly.
 
-## Logs
+## band's own log
 
 band logs to `/var/log/band.log` (set `band_logfile` in rc.conf to change).
 newsyslog rotates it and signals daemon(8), which reopens the file.

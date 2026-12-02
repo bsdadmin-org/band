@@ -3,7 +3,7 @@ package config
 // listen and tls in band.conf: where the REST API listens.
 //
 //	listen 127.0.0.1 18080;                        # plain HTTP, for this host
-//	listen 203.0.113.5 8443 tls allow 198.51.100.0/24 192.0.2.10;
+//	listen 203.0.113.5 18443 tls allow 198.51.100.0/24 192.0.2.10;
 //
 // A listener takes connections only from loopback, the peers' addresses
 // and its allow list. Every other connection is closed as soon as it is

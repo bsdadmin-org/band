@@ -11,8 +11,8 @@
 // else from its port:
 //
 //	table <allow_1> const { 127.0.0.0/8 ::1 192.0.2.0/28 198.51.100.0/24 }
-//	pass in quick proto tcp from <allow_1> to 203.0.113.5 port 8443
-//	block drop in quick proto tcp from any to 203.0.113.5 port 8443
+//	pass in quick proto tcp from <allow_1> to 203.0.113.5 port 18443
+//	block drop in quick proto tcp from any to 203.0.113.5 port 18443
 //
 // pf.conf needs two lines, in this order, before its own filter rules:
 //

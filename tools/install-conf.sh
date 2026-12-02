@@ -25,8 +25,7 @@
 #
 # band 0.8.0 replaced the YAML configuration of 0.7.x. A file you edited
 # under 0.7.x is kept like any other, so the install names every kept file
-# that is still YAML; rewrite it from its FILE.sample (see "Moving from
-# YAML" in README.md).
+# that is still YAML; rewrite it from its FILE.sample.
 
 set -e
 
@@ -118,8 +117,7 @@ conf rules.local 0640 always
 if [ -n "$yaml" ]; then
 	echo
 	echo "NOTE: band 0.8.0 no longer reads YAML. These files you edited are still"
-	echo "      YAML; rewrite each from its .sample (see \"Moving from YAML\" in"
-	echo "      README.md) and check with: band -t"
+	echo "      YAML; rewrite each from its .sample and check with: band -t"
 	for f in $yaml; do
 		echo "        $f"
 	done

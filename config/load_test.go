@@ -304,7 +304,7 @@ ignore    203.0.113.10;
 ignore    198.51.100.0/24 2001:db8::/48;
 repeat    factor 3 max 7d;
 peer mx2 {
-    url     https://192.0.2.5:8443;
+    url     https://192.0.2.5:18443;
     secret  "p s";
     address 2001:db8::5;
 }
@@ -326,7 +326,7 @@ user      ops secret x;
 		t.Errorf("peers/users: %+v %+v", b.Peers, b.Users)
 	}
 	mx2, mx3 := b.Peers[0], b.Peers[1]
-	if mx2.Name != "mx2" || mx2.URL != "https://192.0.2.5:8443" || !mx2.Send || !mx2.Receive ||
+	if mx2.Name != "mx2" || mx2.URL != "https://192.0.2.5:18443" || !mx2.Send || !mx2.Receive ||
 		strings.Join(mx2.Addresses, " ") != "2001:db8::5 192.0.2.5" || mx2.Manual != nil {
 		t.Errorf("peer mx2: %+v", mx2)
 	}
@@ -349,9 +349,9 @@ func TestListenTLSAndAllow(t *testing.T) {
 	cert, key := testCert(t)
 	b := mustLoad(t, map[string]string{"band.conf": fmt.Sprintf(`
 listen 127.0.0.1 8080;
-listen 0.0.0.0 8443 tls allow 198.51.100.0/24 192.0.2.10;
+listen 0.0.0.0 18443 tls allow 198.51.100.0/24 192.0.2.10;
 tls { cert %s; key %s; }
-peer mx2 { url https://192.0.2.5:8443; secret "long enough secret here"; address 2001:db8::5; }
+peer mx2 { url https://192.0.2.5:18443; secret "long enough secret here"; address 2001:db8::5; }
 user admin secret x;
 `, cert, key)}).Band
 	if len(b.Listen) != 2 || b.Listen[0].TLS || !b.Listen[1].TLS || b.TLS.Cert != cert || b.TLS.Key != key {
@@ -377,7 +377,7 @@ user admin secret x;
 
 	// a key that does not fit the certificate
 	_, otherKey := testCert(t)
-	wantErr(t, map[string]string{"band.conf": fmt.Sprintf("listen 127.0.0.1 8443 tls;\ntls { cert %s; key %s; }\n", cert, otherKey)},
+	wantErr(t, map[string]string{"band.conf": fmt.Sprintf("listen 127.0.0.1 18443 tls;\ntls { cert %s; key %s; }\n", cert, otherKey)},
 		"private key does not match public key")
 }
 
@@ -402,9 +402,9 @@ log maillog /var/log/maillog
 func TestPeerAddressRanges(t *testing.T) {
 	b := mustLoad(t, map[string]string{"band.conf": `
 listen 127.0.0.1 8080;
-listen 203.0.113.5 8443;
+listen 203.0.113.5 18443;
 peer mx2 {
-    url     https://[2001:db8:20::1]:8443;
+    url     https://[2001:db8:20::1]:18443;
     secret  "a long enough peer secret";
     address 192.0.2.0/28 2001:db8:10::/64 198.51.100.7 ::ffff:198.51.100.8;
 }
@@ -436,7 +436,7 @@ func TestPeerManualAndCA(t *testing.T) {
 	cfg := mustLoad(t, map[string]string{"band.conf": fmt.Sprintf(`
 listen 127.0.0.1 8080;
 pf { bantime 2h; }
-peer a { url https://a.example.com:8443; secret one; address 192.0.2.7; ca %s; manual block-all bantime 1d; }
+peer a { url https://a.example.com:18443; secret one; address 192.0.2.7; ca %s; manual block-all bantime 1d; }
 peer b { url http://b.example.com; secret two; manual block-all; receive no; }
 `, cert)})
 	a, b := cfg.Band.Peers[0], cfg.Band.Peers[1]
@@ -491,7 +491,7 @@ func TestBandConfErrors(t *testing.T) {
 		{"listen 127.0.0.1 8080;\npeer mx2 { secret abc; url https://mx2.example.com; }\n", "line 2: peer mx2: needs address with the peer's IP addresses"},
 		{"listen 127.0.0.1 8080;\npeer mx2 { secret x; send no; receive no; }\npeer mx2 { secret y; send no; receive no; }\n", "line 3: peer mx2: already defined at line 2"},
 		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; receive no; }\npeer b { secret x; send no; receive no; }\n", "line 3: peer b: has the same secret as peer a (line 2)"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; url ftp://h; }\n", "line 2: peer a: url must be like https://mx2.example.com:8443, not ftp://h"},
+		{"listen 127.0.0.1 8080;\npeer a { secret x; url ftp://h; }\n", "line 2: peer a: url must be like https://mx2.example.com:18443, not ftp://h"},
 		{"listen 127.0.0.1 8080;\npeer a { secret x; url https://h/band; }\n", "url must be like"},
 		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; address mx2; }\n", `peer a: address: "mx2" is not an IP address or network`},
 		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; address 192.0.2.1/28; }\n", `peer a: address: "192.0.2.1/28" has host bits set; did you mean 192.0.2.0/28?`},
