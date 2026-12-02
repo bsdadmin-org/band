@@ -74,7 +74,12 @@ build() {
 	sh "$work/src/tools/mkpkg.sh" "$1" "$binary" "$work/pkgs" > /dev/null
 }
 
-tweak() { :; }
+# The first package has origin sysutils/band, as band 0.9.1 and earlier
+# had, so the upgrade below checks the move to security/band.
+tweak() {
+	sed -i.bak 's|^origin: security/band$|origin: sysutils/band|' "$work/src/tools/mkpkg.sh"
+	rm -f "$work/src/tools/mkpkg.sh.bak"
+}
 publish 1.0.0
 abi=$(ls "$work/pkgs")
 check "the package is in OUTDIR/ABI" '[ -f "$work/pkgs/$abi/band-1.0.0.pkg" ]'
@@ -112,6 +117,7 @@ check "the newsyslog entry is installed" '[ -f "$root/usr/local/etc/newsyslog.co
 check "the shipped rules are installed" '[ -f "$etc/rules.d/sshd.conf" ] && [ -f "$etc/filters.d/sshd.conf" ]'
 check "the documentation is installed" '[ -f "$root/usr/local/share/doc/band/README.md" ]'
 check "the manual pages are installed" '[ -f "$root/usr/local/share/man/man8/band.8.gz" ] && [ -f "$root/usr/local/share/man/man5/band.conf.5.gz" ]'
+check "the first package has the old origin" '[ "$(rpkg query %o band)" = sysutils/band ]'
 
 # An upgrade with new defaults in band.conf and logs.conf, after the user
 # edited band.conf and added rules of their own.
@@ -129,6 +135,7 @@ rpkg upgrade > "$work/out" 2>&1 || { cat "$work/out"; exit 1; }
 check "the upgrade runs cleanly" '! grep -q "script failed" "$work/out"'
 check "the upgrade message is shown" 'grep -q "band was upgraded" "$work/out"'
 check "the upgrade installs 1.0.1" 'rpkg info band | grep -q "^Version *: 1.0.1"'
+check "the upgrade moves band to origin security/band" '[ "$(rpkg query %o band)" = security/band ]'
 check "an edited band.conf is kept" '[ "$(tail -n 1 "$etc/band.conf")" = "# edited" ]'
 check "with the new default in band.conf.sample" '[ "$(tail -n 1 "$etc/band.conf.sample")" = "# new default" ]'
 check "an unedited logs.conf gets the new default" '[ "$(tail -n 1 "$etc/logs.conf")" = "# new default" ]'

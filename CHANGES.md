@@ -1,3 +1,10 @@
+# Changes in 0.9.2
+
+- **The package's origin is security/band**, the same as the FreeBSD
+  port; it was sysutils/band, and its categories are now just security.
+  `pkg upgrade` from a band package of 0.9.1 or earlier moves it to the
+  new origin by itself; tools/test-mkpkg.sh checks that it does.
+
 # Changes in 0.9.1
 
 - **The module path is github.com/bsdadmin-org/band**, the repository's

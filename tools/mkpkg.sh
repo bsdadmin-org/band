@@ -132,7 +132,7 @@ samples="band.conf logs.conf actions.conf rules.local"
 cat > "$work/+MANIFEST" <<EOF
 name: band
 version: "$version"
-origin: sysutils/band
+origin: security/band
 comment: "Ban abusive addresses found in logs, with pf"
 desc: <<EOD
 band watches log files on FreeBSD, rate-limits suspicious events per
@@ -147,7 +147,7 @@ maintainer: "${PKG_MAINTAINER:-root@localhost}"
 www: "${PKG_WWW:-https://localhost/band}"
 prefix: "$prefix"
 abi: "$PKG_ABI"
-categories: [sysutils, security]
+categories: [security]
 licenselogic: single
 licenses: [BSD2CLAUSE]
 scripts: {
