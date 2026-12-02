@@ -48,7 +48,7 @@ import (
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "0.9.1-dev"
+var version = "0.9.2-dev"
 
 // pruneInterval is how often old violation history is deleted.
 const pruneInterval = time.Hour

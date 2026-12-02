@@ -1,25 +1,20 @@
 # Changes in 0.9.2
 
 - **The package's origin is security/band**, the same as the FreeBSD
-  port; it was sysutils/band, and its categories are now just security.
-  `pkg upgrade` from a band package of 0.9.1 or earlier moves it to the
-  new origin by itself; tools/test-mkpkg.sh checks that it does.
-- **README.md is for people who run band.** It starts with what band
-  does, how to install it and the first steps; the source layout,
-  building and testing, packages and repositories, the FreeBSD port and
-  releasing move to the new DEVELOPING.md.
-- **README.md is written for a first install.** Its examples match the
-  sample files (the API on port 18080; `var` lines in overrides), the
-  sections on upgrades and moving from YAML are gone, "Your own filters
+  port (it was sysutils/band), and its only category is security.
+- **README.md is written for people installing band for the first
+  time.** The setup steps come first (Install, Getting started, pf setup,
+  Choosing rules), with links to the sections they refer to, and the
+  details follow. Its examples match the sample files, "Your own filters
   and rules" shows a complete example, and "pf setup" only says what
-  `/etc/pf.conf` needs. band's message for a YAML file no longer points to
-  README.md. The setup steps come first (Install, Getting started, pf
-  setup, Choosing rules), with links to the sections they refer to; the
-  details follow.
-- **The examples use port 18443 for HTTPS**, in band.conf, band.conf(5)
-  and README.md (it was 8443), beside 18080 for the local API, to keep
-  clear of ports other software uses. Nothing listens there unless you
-  add the `listen` line.
+  `/etc/pf.conf` needs.
+- **DEVELOPING.md** holds what is for working on band itself: the source
+  layout, building and testing, packages and repositories, the FreeBSD
+  port and releasing.
+- **The examples use port 18443 for HTTPS** (it was 8443), beside 18080
+  for the local API, in band.conf, band.conf(5) and README.md.
+- band's message for a configuration file in the old YAML format no
+  longer points to README.md.
 
 # Changes in 0.9.1
 

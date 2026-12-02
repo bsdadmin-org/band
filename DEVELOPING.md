@@ -136,7 +136,7 @@ the public repository, `github.com/bsdadmin-org/band`. If the repository
 moves, run `tools/set-module-path.sh github.com/ACCOUNT/band` and commit
 the result with go.sum.
 
-The port was first submitted for 0.9.1. For each release (see Releasing
+The port was first submitted for 0.9.2. For each release (see Releasing
 below), once the tag is pushed and the Go proxy serves it:
 
 1. Write the port:
