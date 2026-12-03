@@ -92,6 +92,11 @@ Run the whole suite, race builds included, before calling work done.
   FreeBSD host.
 - License: BSD 2-Clause (LICENSE, and SPDX lines in the man pages).
 
+## Commits
+
+Commits and pull requests carry only the author's own name. Do not add
+`Co-Authored-By` or any other Claude or Anthropic attribution lines.
+
 ## Releasing
 
 Raise VERSION in the Makefile (main.go's version is set at build time),
