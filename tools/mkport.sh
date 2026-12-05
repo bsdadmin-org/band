@@ -135,6 +135,9 @@ band is installed. Before starting it:
        anchor "band-api"
        anchor "band/*"
 
+   Write them without "in": band also blocks what this host sends a
+   banned address.
+
 4. Check the configuration, then enable and start band:
 
        band -t

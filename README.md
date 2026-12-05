@@ -106,6 +106,11 @@ anchor "band-api"
 anchor "band/*"
 ```
 
+Write the lines without `in`. You may add `on` and an interface, as in
+`anchor "band/*" on vtnet0`, but `band/*` must see outgoing packets too:
+it also blocks what this host sends a banned address (see
+[Open connections](#open-connections)).
+
 If pf is not running yet, enable and start it:
 
 ```
@@ -124,8 +129,8 @@ need changing when you change `actions.conf`. `band/*` holds the bans;
 `band-api` keeps band's API open to this host and the peers while
 blocking everyone else (see
 [Listening on a public address](#listening-on-a-public-address)). band
-warns in its log at startup if pf is disabled, or either line is missing
-or in the wrong order.
+warns in its log at startup if pf is disabled, either line is missing or
+in the wrong order, or `band/*` is limited to `in` or `out`.
 
 To see what is blocked, use `band bans` (see
 [Banning by hand](#banning-by-hand)).
@@ -450,13 +455,25 @@ optional `flush` commands.
 
 ### Open connections
 
-When band bans an address, it also drops the address's open connections
-(`kill_states yes`, the default). Otherwise a ban would only stop new
-connections, and one already open, such as an SSH or SMTP session that
-allows several login attempts, would carry on. pf can only drop all of an
-address's connections, so a mail ban also cuts its web connections. To
-keep them, write `kill_states no;` in the `pf` block of `band.conf`, or
-add `kill_states no` to an action in `actions.conf`.
+pf passes the packets of an open connection before it checks any rule.
+So when band bans an address, it also drops the address's open
+connections (`kill_states yes`, the default). Otherwise a ban would only
+stop new connections, and one already open, such as an SSH or SMTP
+session that allows several login attempts, would carry on. band drops
+the connections in both directions: those the address opened, and those
+this host opened to it. pf can only drop all of an address's connections,
+so a mail ban also cuts its web connections. To keep them, write
+`kill_states no;` in the `pf` block of `band.conf`, or add
+`kill_states no` to an action in `actions.conf`.
+
+Each action also blocks what this host sends a banned address from the
+action's ports (an action without ports: everything this host sends it).
+A service may still answer requests that arrived just before the ban;
+FreeSWITCH, for example, answers every INVITE it has received. With
+`pass out ... keep state` in pf.conf, such an answer would open a new
+connection, and the banned address's packets would come in as replies on
+it. A ban with an action without ports also stops this host from opening
+connections to the address.
 
 ## Ignore list and repeat offenders
 

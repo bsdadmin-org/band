@@ -300,8 +300,9 @@ func TestRestoreAtStartup(t *testing.T) {
 	if !strings.Contains(l, `dropping ban of 203.0.113.7 via block-ssh (rule "no-such-rule"): rule no longer configured`) {
 		t.Error("a ban whose rule is gone is dropped, with the reason")
 	}
-	if !strings.Contains(l, "pf anchor band/block-ssh: 1 rule(s): block drop in quick proto tcp from <banned> to any port = 22") ||
-		!strings.Contains(l, "pf anchor band/block-mail: 8 rule(s)") {
+	if !strings.Contains(l, "pf anchor band/block-ssh: 2 rule(s): block drop in quick proto tcp from <banned> to any port = 22; "+
+		"block drop out quick proto tcp from any port = 22 to <banned>") ||
+		!strings.Contains(l, "pf anchor band/block-mail: 16 rule(s)") {
 		t.Error("the startup log shows every anchor's rules as pf expanded them")
 	}
 	if !strings.Contains(l, "restored bans from the database: 1 block(s) applied, 0 failed, 1 dropped") {
@@ -694,4 +695,70 @@ func TestFollowingLogs(t *testing.T) {
 		t.Error("a new wildcard file is found within a minute and read from its beginning")
 	}
 	t.Logf("found the new file after %s", time.Since(start).Round(time.Second))
+}
+
+// 17. A ban drops the address's connections in both directions, by state id,
+// at the ban and when bans are restored at startup. A connection this host
+// opened to the address (FreeSWITCH answering INVITEs it had received)
+// would otherwise pass the address's packets as replies. band warns if
+// pf.conf limits its anchor to incoming packets.
+func TestBanDropsConnections(t *testing.T) {
+	e := setup(t, "enable sip-scanners;\n", "", "", "")
+	t.Setenv("FAKE_PFCTL_ANCHOR_DIR", "in on vtnet0 ")
+	fs := filepath.Join(e.logs, "fs.log")
+	write(t, fs, "")
+	e.seed(func(db *database.DB) {
+		must(t, db.RecordBan("sip-scanners", "203.0.113.9", "block-sip", "", time.Hour))
+	})
+	must(t, os.MkdirAll(filepath.Join(e.fake, "pf"), 0755))
+	states := filepath.Join(e.fake, "pf", "states")
+	write(t, states, `vtnet0 udp 203.0.113.5:5060 -> 192.0.2.60:65337       MULTIPLE:MULTIPLE
+   age 00:10:02, expires in 00:02:00, 2101:2101 pkts, 851313:612000 bytes, rule 31
+   id: 0000000000000001 creatorid: ec931450
+   origif: vtnet0
+vtnet0 udp 203.0.113.5:5060 <- 192.0.2.60:65337       MULTIPLE:MULTIPLE
+   age 00:10:05, expires in 00:02:00, 3:3 pkts, 1200:1100 bytes, rule 12
+   id: 0000000000000002 creatorid: ec931450
+   origif: vtnet0
+vtnet0 udp 203.0.113.5:5060 <- 192.0.2.61:5060       MULTIPLE:MULTIPLE
+   age 00:10:05, expires in 00:02:00, 3:3 pkts, 1200:1100 bytes, rule 12
+   id: 0000000000000003 creatorid: ec931450
+   origif: vtnet0
+vtnet0 udp 203.0.113.5:5080 -> 203.0.113.9:5060       MULTIPLE:MULTIPLE
+   age 00:00:05, expires in 00:02:00, 3:3 pkts, 1200:1100 bytes, rule 31
+   id: 0000000000000004 creatorid: ec931450
+   origif: vtnet0
+`)
+	stateFile := func() string { b, _ := os.ReadFile(states); return string(b) }
+
+	e.start()
+	defer e.stop(false)
+	l := e.log()
+	if !strings.Contains(l, "block drop out quick proto udp from any port 5060:5061 to <banned>") {
+		t.Errorf("band/block-sip blocks what this host sends banned addresses from its SIP ports:\n%s", l)
+	}
+	if !strings.Contains(l, "restored bans from the database: 1 block(s) applied, 0 failed, 0 dropped; 1 existing connection(s) dropped") ||
+		strings.Contains(stateFile(), "203.0.113.9") {
+		t.Errorf("restoring a ban drops the connection this host opened to the address:\n%s", l)
+	}
+	if !strings.Contains(l, `'anchor "band/*"' in pf.conf is limited to incoming packets`) {
+		t.Errorf("band warns about an anchor line limited to incoming packets:\n%s", l)
+	}
+
+	appendTo(t, fs, "fb3a6b35-0000 2026-11-03 16:54:21.870655 100.00% [INFO] sofia.c:10472 "+
+		"sofia/internal/22710@198.51.100.125:65337 receiving invite from 192.0.2.60:65337 version: 1.11.1 -release 64bit call-id: x\n")
+	if !waitFor(func() bool { return slices.Contains(e.table("block-sip"), "192.0.2.60") }, 10*time.Second) {
+		t.Fatalf("sip-scanners bans 192.0.2.60:\n%s", e.log())
+	}
+	waitFor(func() bool { return strings.Contains(e.log(), "dropped 2 connection(s) of 192.0.2.60") }, 5*time.Second)
+	if !strings.Contains(e.log(), `action "block-sip": dropped 2 connection(s) of 192.0.2.60`) {
+		t.Errorf("the ban drops both of the address's connections:\n%s", e.log())
+	}
+	if st := stateFile(); strings.Contains(st, "192.0.2.60") || !strings.Contains(st, "192.0.2.61") {
+		t.Errorf("only the banned address's connections are gone:\n%s", st)
+	}
+	calls, _ := os.ReadFile(filepath.Join(e.fake, "pfctl.log"))
+	if !strings.Contains(string(calls), "-k id -k 0000000000000001/ec931450") {
+		t.Errorf("connections are killed by id:\n%s", calls)
+	}
 }

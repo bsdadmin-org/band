@@ -1,10 +1,18 @@
 // Package pf manages band's blocks in pf(4) through pfctl(8).
 //
 // Each pf action from actions.conf gets its own anchor, band/<action>,
-// containing a table of banned addresses and one block rule:
+// containing a table of banned addresses, a rule that blocks what they send
+// and one that blocks what this host sends them:
 //
 //	table <banned> persist
 //	block drop in quick proto tcp from <banned> to any port { 25, 465, 587 }
+//	block drop out quick proto tcp from any port { 25, 465, 587 } to <banned>
+//
+// The second rule matters because pf passes the packets of an existing
+// connection before it checks any rule. If a service answers a banned
+// address (FreeSWITCH replies to every INVITE it has already received),
+// "pass out ... keep state" would open a new connection, and the banned
+// address's packets would come back in as replies on it.
 //
 // band also keeps one anchor of its own, band-api, that lets loopback, the
 // peers and each listener's allow list reach the API and blocks everyone
@@ -20,7 +28,9 @@
 //	anchor "band/*"
 //
 // band-api comes first so a peer that is banned (band/*) still reaches the
-// API. Adding or changing pf actions never requires editing pf.conf.
+// API. The band/* line must not be limited to "in", or pf never checks the
+// outgoing rules. Adding or changing pf actions never requires editing
+// pf.conf.
 package pf
 
 import (
@@ -29,7 +39,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,34 +79,36 @@ func Anchor(action string) string {
 	return Root + "/" + action
 }
 
-// Ruleset returns the pf rules band loads into an action's anchor.
+// Ruleset returns the pf rules band loads into an action's anchor: a block
+// of what banned addresses send to the action's ports, and of what this
+// host sends them from those ports.
 func Ruleset(a config.ActionEntry) string {
+	proto := ""
+	switch p := a.Proto; {
+	case p == config.ProtoTCPUDP:
+		proto = " proto { tcp udp }"
+	case p == config.ProtoTCP || p == config.ProtoUDP:
+		proto = " proto " + p
+	case len(a.Ports) > 0:
+		proto = " proto " + config.ProtoTCP // pf needs a protocol to match ports
+	}
+	ports := ""
+	if len(a.Ports) > 0 {
+		list := make([]string, len(a.Ports))
+		for i, p := range a.Ports {
+			list[i] = p.String()
+		}
+		ports = " port { " + strings.Join(list, ", ") + " }"
+	}
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "table <%s> persist\n", Table)
-	b.WriteString("block drop in quick")
-
-	proto := a.Proto
-	if proto == "" && len(a.Ports) > 0 {
-		proto = config.ProtoTCP // pf needs a protocol to match ports
+	fmt.Fprintf(&b, "block drop in quick%s from <%s>", proto, Table)
+	if ports != "" {
+		b.WriteString(" to any" + ports)
 	}
-	switch proto {
-	case config.ProtoTCPUDP:
-		b.WriteString(" proto { tcp udp }")
-	case config.ProtoTCP, config.ProtoUDP:
-		b.WriteString(" proto " + proto)
-	}
-
-	fmt.Fprintf(&b, " from <%s>", Table)
-
-	if len(a.Ports) > 0 {
-		ports := make([]string, len(a.Ports))
-		for i, p := range a.Ports {
-			ports[i] = p.String()
-		}
-		fmt.Fprintf(&b, " to any port { %s }", strings.Join(ports, ", "))
-	}
-
 	b.WriteString("\n")
+	fmt.Fprintf(&b, "block drop out quick%s from any%s to <%s>\n", proto, ports, Table)
 	return b.String()
 }
 
@@ -163,11 +177,11 @@ func (f *Firewall) ClearAPI() error {
 	return errors.Join(rulesErr, tablesErr)
 }
 
-// Load gives an action's anchor its block rule and an empty table, then
+// Load gives an action's anchor its block rules and an empty table, then
 // reads the rules back to confirm pf has them. It returns the block rules as
 // pf reports them: pf expands a port list into one rule per port, and
 // tcp/udp into one rule per protocol, so an action with three ports over
-// tcp/udp has six.
+// tcp/udp has six in each direction.
 //
 // Loading with -f replaces whatever rules the anchor had, so the anchor does
 // not need clearing first; the table is emptied explicitly afterwards.
@@ -190,8 +204,16 @@ func (f *Firewall) Load(action string, a config.ActionEntry) ([]string, error) {
 			rules = append(rules, line)
 		}
 	}
-	if len(rules) == 0 {
+	hasIn, hasOut := false, false
+	for _, r := range rules {
+		hasIn = hasIn || strings.HasPrefix(r, "block drop in ")
+		hasOut = hasOut || strings.HasPrefix(r, "block drop out ")
+	}
+	switch {
+	case !hasIn:
 		return nil, fmt.Errorf("pfctl reported success but %s has no block rule", anchor)
+	case !hasOut:
+		return nil, fmt.Errorf("pfctl reported success but %s has no block rule for outgoing packets", anchor)
 	}
 	return rules, nil
 }
@@ -232,10 +254,110 @@ func (f *Firewall) Delete(action, ip string) error {
 	return err
 }
 
-// KillStates drops every existing connection from ip.
-func (f *Firewall) KillStates(ip string) error {
-	_, err := f.run("", "-k", ip)
-	return err
+// KillStates drops every connection pf has with any of ips, in either
+// direction, and returns how many it dropped. It lists pf's states and kills
+// each match by its id: "pfctl -k host" does not reach a connection this
+// host opened to the address (seen on FreeBSD 15.1, also with
+// "-k 0.0.0.0/0 -k host"), and such a connection passes the address's
+// packets as replies. A state that ends between the listing and the kill
+// is not an error.
+func (f *Firewall) KillStates(ips ...string) (int, error) {
+	var targets []netip.Prefix
+	for _, ip := range ips {
+		p, err := parsePrefix(ip)
+		if err != nil {
+			return 0, err
+		}
+		targets = append(targets, p)
+	}
+	if len(targets) == 0 {
+		return 0, nil
+	}
+	out, err := f.run("", "-s", "states", "-vv")
+	if err != nil {
+		return 0, err
+	}
+	killed := 0
+	var errs []error
+	for _, id := range MatchStates(out, targets) {
+		if _, err := f.run("", "-k", "id", "-k", id); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		killed++
+	}
+	return killed, errors.Join(errs...)
+}
+
+// parsePrefix reads an address or a network.
+func parsePrefix(s string) (netip.Prefix, error) {
+	if strings.Contains(s, "/") {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			return netip.Prefix{}, fmt.Errorf("not an address or network: %q", s)
+		}
+		return p.Masked(), nil
+	}
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.Prefix{}, fmt.Errorf("not an address or network: %q", s)
+	}
+	a = a.Unmap()
+	return netip.PrefixFrom(a, a.BitLen()), nil
+}
+
+// MatchStates reads the output of "pfctl -s states -vv" and returns the ids,
+// as ID/CREATORID, of the states with an address in targets on either side.
+// Each state starts with an unindented line such as
+//
+//	vtnet0 udp 203.0.113.5:5060 -> 192.0.2.7:65337       MULTIPLE:MULTIPLE
+//	all tcp 2001:db8::5[22] <- 2001:db8::7[50000] (2001:db8::8[50000])       ESTABLISHED:ESTABLISHED
+//
+// followed by indented lines, one of them "id: 4823e84500000003 creatorid:
+// ec931450".
+func MatchStates(out string, targets []netip.Prefix) []string {
+	var ids []string
+	match := false
+	for _, line := range strings.Split(out, "\n") {
+		if line == "" {
+			continue
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			match = stateHas(line, targets)
+			continue
+		}
+		f := strings.Fields(line)
+		if match && len(f) >= 4 && f[0] == "id:" && f[2] == "creatorid:" {
+			ids = append(ids, f[1]+"/"+f[3])
+			match = false
+		}
+	}
+	return ids
+}
+
+// stateHas reports whether a state's first line names an address in
+// targets. Addresses are written ADDR:PORT (IPv4), ADDR[PORT] (IPv6) or
+// bare, and may be in parentheses (the address before NAT).
+func stateHas(line string, targets []netip.Prefix) bool {
+	for _, w := range strings.Fields(line) {
+		w = strings.Trim(w, "()")
+		if i := strings.IndexByte(w, '['); i > 0 {
+			w = w[:i]
+		} else if strings.Count(w, ":") == 1 {
+			w = w[:strings.IndexByte(w, ':')]
+		}
+		a, err := netip.ParseAddr(w)
+		if err != nil {
+			continue
+		}
+		a = a.Unmap()
+		for _, t := range targets {
+			if t.Contains(a) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Anchors lists the action names that have an anchor under Root, including
@@ -256,8 +378,9 @@ func (f *Firewall) Anchors() ([]string, error) {
 }
 
 // Check returns warnings if pf would not act on band's anchors: pf is
-// disabled, the loaded ruleset has no anchor "band/*" line, or (when api is
-// set, for listeners off loopback) no anchor "band-api" line before it.
+// disabled, the loaded ruleset has no anchor "band/*" line or limits it to
+// one direction, or (when api is set, for listeners off loopback) has no
+// anchor "band-api" line before it.
 func (f *Firewall) Check(api bool) []string {
 	info, err := f.run("", "-s", "info")
 	if err != nil {
@@ -275,6 +398,20 @@ func (f *Firewall) Check(api bool) []string {
 	bans := strings.Index(rules, `anchor "`+Root+`/*"`)
 	if bans < 0 {
 		warnings = append(warnings, `the pf ruleset has no 'anchor "`+Root+`/*"' line; bans will have no effect`)
+	} else {
+		line := rules[bans:]
+		if i := strings.IndexByte(line, '\n'); i >= 0 {
+			line = line[:i]
+		}
+		f := strings.Fields(line)
+		switch {
+		case slices.Contains(f, "in"):
+			warnings = append(warnings, `'anchor "`+Root+`/*"' in pf.conf is limited to incoming packets ("in"); `+
+				`remove "in", or a banned address can still get through on a connection this host opens to it`)
+		case slices.Contains(f, "out"):
+			warnings = append(warnings, `'anchor "`+Root+`/*"' in pf.conf is limited to outgoing packets ("out"); `+
+				`remove "out", or bans will have no effect`)
+		}
 	}
 	if api {
 		apiAt := strings.Index(rules, `anchor "`+APIAnchor+`"`)

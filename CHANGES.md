@@ -1,3 +1,30 @@
+# Changes in 0.9.3
+
+- **A ban now stops a banned address that this host keeps answering.**
+  pf passes the packets of an open connection before it checks any rule.
+  If a service answered a banned address after the ban (FreeSWITCH
+  answers every INVITE it has already received), `pass out ... keep
+  state` opened a new connection from this host to the address, and the
+  address's packets came in as replies on it, past the ban. A SIP scanner
+  sending from one port every fraction of a second kept such a
+  connection open for good. Two changes close this:
+  - Each pf action's anchor has a second rule that blocks what this host
+    sends a banned address from the action's ports (an action without
+    ports: everything this host sends it), so such an answer is dropped
+    and opens no connection. A ban with an action without ports also
+    stops this host from opening connections to the address.
+  - `kill_states` drops the address's connections in both directions.
+    band lists pf's states and kills each match by its id. It used
+    `pfctl -k ADDRESS`, which on FreeBSD 15.1 does not drop a connection
+    this host opened to the address, nor does `pfctl -k 0.0.0.0/0 -k
+    ADDRESS`. At startup the states are listed once for all restored
+    bans, and the log gives the number of connections dropped.
+- **pf.conf must not limit `anchor "band/*"` to `in`**, or pf never checks
+  the new rule. Write `anchor "band/*"`, or `anchor "band/*" on vtnet0`.
+  band warns at startup if the line is limited to `in` or `out`.
+  Anchors now have twice as many rules, and the startup log lists both
+  directions.
+
 # Changes in 0.9.2
 
 - **The package's origin is security/band**, the same as the FreeBSD

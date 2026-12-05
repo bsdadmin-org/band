@@ -255,8 +255,12 @@ func (e *Executor) block(ip, actionName string, vars map[string]string, killStat
 			return err
 		}
 		if killStates && action.ShouldKillStates() {
-			if err := e.fw.KillStates(ip); err != nil {
+			n, err := e.fw.KillStates(ip)
+			if err != nil {
 				log.Printf("executor: action %q: dropping connections of %s: %v", actionName, ip, err)
+			}
+			if n > 0 {
+				log.Printf("executor: action %q: dropped %d connection(s) of %s", actionName, n, ip)
 			}
 		}
 		return nil
@@ -644,7 +648,8 @@ func (e *Executor) restoreBans() {
 		}
 	}
 
-	killed := make(map[string]bool)
+	var kill []string
+	seen := make(map[string]bool)
 	for name, ips := range pfAdds {
 		if err := e.fw.Add(name, ips...); err != nil {
 			log.Printf("executor: restoring %d address(es) to %s: %v", len(ips), pf.Anchor(name), err)
@@ -660,18 +665,19 @@ func (e *Executor) restoreBans() {
 			continue
 		}
 		for _, ip := range ips {
-			if killed[ip] {
-				continue
-			}
-			killed[ip] = true
-			if err := e.fw.KillStates(ip); err != nil {
-				log.Printf("executor: dropping connections of %s: %v", ip, err)
+			if !seen[ip] {
+				seen[ip] = true
+				kill = append(kill, ip)
 			}
 		}
 	}
+	killed, err := e.fw.KillStates(kill...)
+	if err != nil {
+		log.Printf("executor: dropping connections of banned addresses: %v", err)
+	}
 
 	log.Printf("executor: restored bans from the database: %d block(s) applied, %d failed, %d dropped; "+
-		"existing connections dropped for %d address(es)", applied, failed, dropped, len(killed))
+		"%d existing connection(s) dropped", applied, failed, dropped, killed)
 }
 
 // staleReason explains why a stored ban no longer applies after a

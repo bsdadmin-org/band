@@ -245,6 +245,11 @@ for the rule's bantime.
 Without
 .Cm ports ,
 all traffic from the address is blocked.
+What this host sends the address from those ports, or without
+.Cm ports
+everything it sends the address, is blocked as well.
+.Cm kill_states
+drops the address's open connections, in both directions.
 .It Ic exec Ar name Cm cmd Ar template Oo Cm unban Ar template Oc Op Cm flush Ar template
 Run a command, without a shell; each word is one argument.
 .Cm unban

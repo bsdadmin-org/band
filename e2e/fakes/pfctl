@@ -3,6 +3,9 @@
 # and keeps anchors and tables as files under $BAND_FAKE/pf. Like pf, it
 # expands { tcp udp } and port lists into one rule per protocol and port.
 # The band-api anchor's rules are kept as loaded, without the tables.
+# "-s states" prints $BAND_FAKE/pf/states (a test writes it in the format
+# of "pfctl -s states -vv"), and "-k id -k ID/CREATORID" removes that state
+# from it.
 d=${BAND_FAKE:?BAND_FAKE is not set}/pf
 mkdir -p "$d"
 printf '%s\n' "$*" >> "$BAND_FAKE/pfctl.log"
@@ -11,7 +14,7 @@ if [ -s "$BAND_FAKE/fail" ]; then
   f=$(cat "$BAND_FAKE/fail")
   case "$*" in *"$f"*) echo "pfctl: simulated failure" >&2; exit 1;; esac
 fi
-anchor=main; table=""; op=""; show=""; flush=""; load=""; kill=""
+anchor=main; table=""; op=""; show=""; flush=""; load=""; kill=""; killtype=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -q) ;;
@@ -21,7 +24,7 @@ while [ $# -gt 0 ]; do
     -s) shift; show=$1 ;;
     -F) shift; flush=$1 ;;
     -f) shift; load=$1 ;;
-    -k) shift; kill=$1 ;;
+    -k) shift; [ -z "$kill" ] && killtype=$1; kill=$1 ;;
   esac
   shift
 done
@@ -63,15 +66,27 @@ if [ -n "$load" ]; then
   [ -n "$FAKE_PFCTL_NOBLOCK" ] && : > "$d/$anchor.rules"
   exit 0
 fi
-[ -n "$kill" ] && exit 0
+if [ -n "$kill" ]; then
+  if [ "$killtype" = id ] && [ -f "$d/states" ]; then
+    awk -v id="$kill" '
+      function flush() { if (block != "" && !drop) printf "%s", block; block = ""; drop = 0 }
+      /^[^ \t]/ { flush() }
+      { block = block $0 "\n" }
+      $1 == "id:" && $2 "/" $4 == id { drop = 1; n++ }
+      END { flush(); printf "killed %d states\n", n > "/dev/stderr" }
+    ' "$d/states" > "$d/states.$$" && mv "$d/states.$$" "$d/states"
+  fi
+  exit 0
+fi
 case "$show" in
   rules)
     if [ "$anchor" = main ]; then
       [ -z "$FAKE_PFCTL_NOAPI" ] && echo 'anchor "band-api" all'
-      [ -z "$FAKE_PFCTL_NOANCHOR" ] && echo 'anchor "band/*" all'
+      [ -z "$FAKE_PFCTL_NOANCHOR" ] && echo "anchor \"band/*\" ${FAKE_PFCTL_ANCHOR_DIR}all"
     else cat "$d/$anchor.rules" 2>/dev/null; fi ;;
   Anchors)
     for f in "$d"/band_*.rules; do [ -f "$f" ] || continue; n=${f##*/band_}; echo "  band/${n%.rules}"; done ;;
   info) echo "Status: Enabled for 0 days 00:00:01           Debug: Urgent" ;;
+  states) cat "$d/states" 2>/dev/null ;;
 esac
 exit 0

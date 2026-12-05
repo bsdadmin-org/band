@@ -87,7 +87,8 @@ func TestMySQLAuthFailures(t *testing.T) {
 	if !waitFor(func() bool { return slices.Contains(e.table("block-mysql"), "2001:db8::66") }, 10*time.Second) {
 		t.Fatalf("5 failures ban the address in band/block-mysql:\n%s", e.log())
 	}
-	if !strings.Contains(e.log(), "pf anchor band/block-mysql: 1 rule(s): block drop in quick proto tcp from <banned> to any port = 3306") {
+	if !strings.Contains(e.log(), "pf anchor band/block-mysql: 2 rule(s): block drop in quick proto tcp from <banned> to any port = 3306; "+
+		"block drop out quick proto tcp from any port = 3306 to <banned>") {
 		t.Error("block-mysql blocks port 3306")
 	}
 	if strings.Contains(e.log(), "no valid IP captured") {

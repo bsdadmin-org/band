@@ -60,7 +60,10 @@ Run the whole suite, race builds included, before calling work done.
   from it at start and cleared at stop. Each pf action has anchor
   band/<action>; the anchor band-api passes loopback, peers and allow
   lists to the API ports and blocks everyone else. pf.conf needs
-  `anchor "band-api"` before `anchor "band/*"`.
+  `anchor "band-api"` before `anchor "band/*"`, and `band/*` must not be
+  limited to `in`: each anchor also blocks what this host sends a banned
+  address, and bans drop connections in both directions by state id
+  (`pfctl -k host` misses those this host opened).
 - Filters capture the address the server logged, never one an attacker
   can place in client-controlled text (anchor to line start/end, or take
   the first/last occurrence as appropriate). Sample log lines and forged

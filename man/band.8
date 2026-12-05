@@ -172,7 +172,9 @@ gets the anchor
 .Pa band/ Ns Ar action ,
 holding a table named
 .Ql banned
-and one block rule generated from the action.
+and block rules generated from the action: one for what banned addresses
+send to the action's ports, and one for what this host sends them from
+those ports.
 The anchor
 .Pa band-api
 lets loopback, the peers and each listener's
@@ -188,9 +190,19 @@ anchor "band/*"
 .Pp
 .Pa band-api
 comes first so that a peer banned by a rule still reaches the API.
+Do not limit
+.Ql band/*
+to
+.Cm in :
+it must see outgoing packets too.
 .Nm
-warns at startup if pf is disabled or either line is missing or out of
-order.
+warns at startup if pf is disabled, either line is missing or out of
+order, or
+.Ql band/*
+is limited to
+.Cm in
+or
+.Cm out .
 To inspect its state:
 .Bd -literal -offset indent
 pfctl -a band -s Anchors
@@ -299,8 +311,12 @@ must run as root, to run
 and read the logs.
 .Pp
 pf passes the packets of an existing connection before it checks any
-rule, so a pf action drops the banned address's existing connections
-.Pq Cm kill_states .
+rule, so a pf action drops the banned address's existing connections in
+both directions
+.Pq Cm kill_states ,
+and blocks what this host sends the address from the action's ports, so
+that an answer to a request received before the ban cannot open a new
+connection.
 pf can only drop all of an address's connections, so a ban also cuts its
 connections to other services.
 .Pp
