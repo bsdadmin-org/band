@@ -25,7 +25,7 @@
 #   sbin/band                             the daemon and client commands
 #   etc/rc.d/band                         rc(8) script
 #   etc/newsyslog.conf.d/band.conf        log rotation
-#   etc/band/*.sample                     band.conf, logs.conf, actions.conf
+#   etc/band/*.sample                     band.conf, peers.conf, logs.conf, actions.conf
 #                                         and rules.local, as FILE.sample
 #   etc/band/filters.d, etc/band/rules.d  the shipped filters and rules
 #   share/doc/band                        README.md and CHANGES.md
@@ -100,6 +100,7 @@ file 0755 "$binary"                 sbin/band
 file 0555 "$src/rc.d/band"          etc/rc.d/band
 file 0644 "$src/newsyslog/band.conf" etc/newsyslog.conf.d/band.conf
 file 0600 "$src/conf/band.conf"     etc/band/band.conf.sample
+file 0600 "$src/conf/peers.conf"    etc/band/peers.conf.sample
 file 0640 "$src/conf/logs.conf"     etc/band/logs.conf.sample
 file 0640 "$src/conf/actions.conf"  etc/band/actions.conf.sample
 file 0640 "$src/conf/rules.local"   etc/band/rules.local.sample
@@ -127,7 +128,7 @@ install -d "$stage/var/db/band"
 echo "@dir(root,wheel,0750) /var/db/band" >> "$plist"
 
 # The configuration files the user owns, copied from FILE.sample.
-samples="band.conf logs.conf actions.conf rules.local"
+samples="band.conf peers.conf logs.conf actions.conf rules.local"
 
 cat > "$work/+MANIFEST" <<EOF
 name: band
@@ -165,7 +166,8 @@ EOS
   post-install: <<EOS
 cd "\${PKG_ROOTDIR}\${PKG_PREFIX}/etc/band" || exit 1
 # pkg creates these while extracting their files, before it reaches their
-# own entries, so set their mode here: band.conf holds secrets.
+# own entries, so set their mode here: band.conf and peers.conf hold
+# secrets.
 chmod 0750 . filters.d rules.d
 for f in $samples; do
 	if [ ! -e "\$f" ]; then
@@ -188,6 +190,8 @@ band is installed. Before starting it:
 
 1. Edit ${prefix}/etc/band/band.conf: set the user secret, "to" in the
    email block, and add your own address to ignore.
+   To share bans with other band servers, list them in
+   ${prefix}/etc/band/peers.conf, which band reads only at mode 0600.
 2. Check the rules enabled in ${prefix}/etc/band/rules.local: the sshd
    and mail authentication-failure rules, postscreen, mail rejects and
    three nginx rules are on. Turn off those for software you do not run.

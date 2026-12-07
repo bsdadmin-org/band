@@ -99,10 +99,11 @@ rpkg update -f > "$work/out" 2>&1 || { cat "$work/out"; exit 1; }
 rpkg install band > "$work/out" 2>&1 || { cat "$work/out"; exit 1; }
 check "post-install runs cleanly" '! grep -q "script failed" "$work/out"'
 check "the install message is shown" 'grep -q "anchor \"band-api\"" "$work/out"'
-for f in band.conf logs.conf actions.conf rules.local; do
+for f in band.conf peers.conf logs.conf actions.conf rules.local; do
 	check "$f is copied from its .sample" 'cmp -s "$etc/$f" "$etc/$f.sample"'
 done
 check "band.conf is mode 0600" '[ "$(mode "$etc/band.conf")" = 600 ]'
+check "peers.conf is mode 0600" '[ "$(mode "$etc/peers.conf")" = 600 ] && [ "$(mode "$etc/peers.conf.sample")" = 600 ]'
 for d in "$etc" "$etc/filters.d" "$etc/rules.d" "$root/var/db/band"; do
 	check "$d is mode 0750" '[ "$(mode "$d")" = 750 ]'
 done

@@ -309,7 +309,7 @@ func (c *client) listPeers() error {
 		return err
 	}
 	if len(peers) == 0 {
-		fmt.Println("no peers in band.conf")
+		fmt.Println("no peers in peers.conf")
 		return nil
 	}
 	when := func(s string) string {

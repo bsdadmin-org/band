@@ -1,5 +1,20 @@
 # Changes in 0.1.2
 
+- **mail-bad-users only bans.** The shipped rule no longer sends an
+  email for each ban; add `action email-alert;` in its override in
+  rules.local to get one.
+- **Peers have their own file, peers.conf.** The peer blocks move from
+  band.conf to peers.conf beside it; band.conf no longer takes them.
+  band reads a peers.conf that holds a secret only when it is mode 0600
+  (no access for the group or others) and owned by root. The package
+  and `make install` install it at mode 0600.
+- **One secret for all the peers.** `peer_secret "...";` in peers.conf
+  is the secret of every peer block without its own `secret`. A report
+  is matched to its peer by the secret and then by the address it comes
+  from, so peers with one secret must not share an address. A peer block
+  with one of this host's own addresses is this server and is skipped,
+  so every server can have the same peers.conf. A `secret` in a peer
+  block still works as before.
 - **`make package` sets the maintainer and web site.** Packages built
   with `make package` had maintainer root@localhost and web site
   https://localhost/band; they now default to admin@bsdadmin.org and

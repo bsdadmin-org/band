@@ -197,7 +197,7 @@ func (p *Peers) Received(name string, n int) {
 	}
 }
 
-// Statuses returns every peer's status, in band.conf order.
+// Statuses returns every peer's status, in peers.conf order.
 func (p *Peers) Statuses() []Status {
 	out := make([]Status, 0, len(p.cfg.Band.Peers))
 	for _, pc := range p.cfg.Band.Peers {

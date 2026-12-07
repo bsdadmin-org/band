@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -70,10 +71,14 @@ func setup(t *testing.T, rulesLocal, bandExtra, actionsExtra, rulesExtra string)
 	must(t, os.CopyFS(e.etc, os.DirFS("../conf")))
 	must(t, os.MkdirAll(e.logs, 0755))
 	must(t, os.MkdirAll(e.fake, 0755))
+	// peer_secret and peer blocks in bandExtra go to peers.conf.
+	peers := strings.Join(peerLines.FindAllString(bandExtra, -1), "")
+	bandExtra = peerLines.ReplaceAllString(bandExtra, "")
 	write(t, filepath.Join(e.etc, "band.conf"), fmt.Sprintf(
 		"listen 127.0.0.1 %d;\ndatabase %s;\nmta %s;\nemail { to admin@example.com; from band@example.com; }\n"+
 			"pf { pfctl %s; }\nignore 203.0.113.200;\nuser admin secret s3cret;\n%s",
 		e.port, e.dbPath, filepath.Join(fakes, "sendmail"), filepath.Join(fakes, "pfctl"), bandExtra))
+	write(t, filepath.Join(e.etc, "peers.conf"), peers)
 	L := e.logs
 	write(t, filepath.Join(e.etc, "logs.conf"), fmt.Sprintf("log authlog %s/auth.log;\nlog maillog %s/maillog;\n"+
 		"log nginx-access %s/*access.log;\nlog nginx-error %s/error.log;\nlog roundcube %s/rc.log;\n"+
@@ -91,6 +96,10 @@ func setup(t *testing.T, rulesLocal, bandExtra, actionsExtra, rulesExtra string)
 	return e
 }
 
+// peerLines matches the peer_secret lines and peer blocks of a band.conf
+// text (peer blocks hold no nested braces).
+var peerLines = regexp.MustCompile(`(?m)^peer_secret [^\n]*\n|^peer \S+ \{[^}]*\}\n?`)
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -101,8 +110,8 @@ func must(t *testing.T, err error) {
 func write(t *testing.T, path, body string) {
 	t.Helper()
 	mode := os.FileMode(0644)
-	if filepath.Base(path) == "band.conf" {
-		mode = 0600 // as installed: it holds secrets, and band warns otherwise
+	if base := filepath.Base(path); base == "band.conf" || base == "peers.conf" {
+		mode = 0600 // as installed: they hold secrets, and band warns or refuses otherwise
 	}
 	must(t, os.WriteFile(path, []byte(body), mode))
 	must(t, os.Chmod(path, mode))
@@ -326,7 +335,9 @@ func TestRestoreAtStartup(t *testing.T) {
 
 // 2. Matching lines: bans, email, a line written in two parts.
 func TestMatchingLines(t *testing.T) {
-	e := setup(t, "enable ssh-bad-users;\nenable mail-bad-users;\n", "", "", "")
+	// mail-bad-users only bans; the override adds an email.
+	e := setup(t, "enable ssh-bad-users;\nenable mail-bad-users;\n"+
+		"override mail-bad-users { action block-mail bantime 1h; action email-alert; }\n", "", "", "")
 	e.start()
 	defer e.stop(false)
 	auth, mail := filepath.Join(e.logs, "auth.log"), filepath.Join(e.logs, "maillog")

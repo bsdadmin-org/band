@@ -19,8 +19,13 @@ type BandConfig struct {
 	Email    EmailConfig
 	PF       PFConfig
 	Bans     BansConfig
-	Peers    []PeerConfig
-	Users    []UserConfig
+	Peers    []PeerConfig // from peers.conf
+	// Self holds the peer blocks that are this server (see finishPeers);
+	// they are not in Peers.
+	Self []PeerConfig
+	// PeerSecret is peer_secret: the secret of peers without their own.
+	PeerSecret string
+	Users      []UserConfig
 }
 
 // DatabaseConfig holds the SQLite database settings.
@@ -106,7 +111,7 @@ const (
 )
 
 // bandTakes are the directives band.conf accepts.
-var bandTakes = []string{"listen", "tls", "database", "retention", "mta", "email", "pf", "ignore", "repeat", "peer", "user"}
+var bandTakes = []string{"listen", "tls", "database", "retention", "mta", "email", "pf", "ignore", "repeat", "user"}
 
 func loadBandConfig(path string) (BandConfig, error) {
 	var cfg BandConfig
@@ -117,9 +122,8 @@ func loadBandConfig(path string) (BandConfig, error) {
 	if err := cfg.read(dirs); err != nil {
 		return cfg, err
 	}
-	// The file holds the API's and the peers' secrets.
-	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 != 0 &&
-		(len(cfg.Users) > 0 || len(cfg.Peers) > 0) {
+	// The file holds the API's secrets.
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 != 0 && len(cfg.Users) > 0 {
 		warnf("%s is mode %04o and holds secrets; make it readable by root only: chmod 0600 %s",
 			path, info.Mode().Perm(), path)
 	}
@@ -131,6 +135,9 @@ func (cfg *BandConfig) read(dirs []*Directive) error {
 	seen := map[string]int{}
 	users := map[string]int{}
 	for _, d := range dirs {
+		if slices.Contains(peersTakes, d.Name) {
+			return errAt(d.Line, "%s belongs in %s, beside band.conf", d.Name, PeersFile)
+		}
 		if !slices.Contains(bandTakes, d.Name) {
 			return unknownDirective(d, "", "band.conf", bandTakes)
 		}
@@ -141,7 +148,7 @@ func (cfg *BandConfig) read(dirs []*Directive) error {
 			}
 		}
 		switch d.Name {
-		case "email", "pf", "tls", "peer":
+		case "email", "pf", "tls":
 		default:
 			if err := noBlock(d, ""); err != nil {
 				return err
@@ -223,11 +230,6 @@ func (cfg *BandConfig) read(dirs []*Directive) error {
 				return err
 			}
 			cfg.Bans.Repeat = RepeatConfig{Factor: r.Factor, Lookback: r.Lookback, Max: r.Max}
-
-		case "peer":
-			if err := cfg.readPeer(d); err != nil {
-				return err
-			}
 
 		case "user":
 			if err := minArgs(d, 1, "", `user takes a name and a secret, e.g. user admin secret "...";`); err != nil {
@@ -413,17 +415,10 @@ func (cfg *BandConfig) finish() error {
 		if strings.EqualFold(u.Secret, "changeme") {
 			warnf("user %q still has the placeholder secret %q; change it in band.conf", u.Name, u.Secret)
 		}
-		for _, p := range cfg.Peers {
-			if p.Secret == u.Secret {
-				warnf("user %q has the same secret as peer %s; give each its own", u.Name, p.Name)
-			}
-		}
 	}
 	if len(cfg.Users) == 0 {
 		warnf("band.conf has no users, so the API refuses every request and the bans, ban and unban commands cannot work")
 	}
-	cfg.checkPeers()
-	cfg.allowPeers()
 	return nil
 }
 

@@ -105,10 +105,11 @@ func (e *env) peerBanOf(ip string) []peerBan {
 
 const secretAB = "a-and-b-share-this-long-secret"
 
-// two peers, a and b, each listing the other over HTTPS.
+// two peers, a and b, each listing the other over HTTPS, with peer_secret;
+// peer c has a secret of its own.
 func peerPair(t *testing.T, aRules, bRules string) (*tlsEnv, *tlsEnv) {
 	t.Helper()
-	// Ports and certificates first, as each band.conf names the other's.
+	// Ports and certificates first, as each peers.conf names the other's.
 	aPort, bPort := nextPort, nextPort+1
 	nextPort += 2
 	dir := t.TempDir()
@@ -120,14 +121,14 @@ func peerPair(t *testing.T, aRules, bRules string) (*tlsEnv, *tlsEnv) {
 	mk := func(rules string, port int, cert, key, other string, otherPort int, otherCert, manual string) *tlsEnv {
 		e := setup(t, rules, fmt.Sprintf(`listen 127.0.0.1 %d tls;
 tls { cert %s; key %s; }
+peer_secret %s;
 peer %s {
     url    https://127.0.0.1:%d;
-    secret %s;
     ca     %s;
     manual %s;
 }
 peer c { secret "c-has-its-own-long-secret"; send no; address 192.0.2.99; }
-`, port, cert, key, other, otherPort, secretAB, otherCert, manual), "", "")
+`, port, cert, key, secretAB, other, otherPort, otherCert, manual), "", "")
 		pool := x509.NewCertPool()
 		pem, _ := os.ReadFile(cert)
 		pool.AppendCertsFromPEM(pem)
@@ -268,6 +269,10 @@ func TestPeerEndpoint(t *testing.T) {
 	e := newTLSEnv(t, "enable ssh-bad-users;\n", `peer z { secret "z-has-a-long-secret-here"; send no; address 127.0.0.0/8 2001:db8::/32; }
 peer far { secret "far-is-somewhere-else-123"; send no; address 192.0.2.0/24 2001:db8:98::/48; }
 peer mute { secret "mute-sends-but-is-not-heard"; send no; receive no; }
+peer_secret "shared-by-near-and-away-peers";
+peer near { send no; address 127.0.0.1; }
+peer away { send no; address 198.51.100.0/24; }
+peer far2 { secret "far-is-somewhere-else-123"; send no; address 198.51.100.200; }
 `)
 	e.start()
 	defer e.stop(false)
@@ -328,6 +333,14 @@ peer mute { secret "mute-sends-but-is-not-heard"; send no; receive no; }
 		t.Errorf("GET /bans with a peer secret: %d", st)
 	}
 
+	// peers sharing peer_secret are told apart by address: this request
+	// comes from 127.0.0.1, so from near
+	st, body = e.https("POST", "/peer/reports", `{"reports":[{"type":"ban","ip":"203.0.113.64","rule":"ssh-bad-users"}]}`,
+		"Bearer shared-by-near-and-away-peers")
+	if got := e.peerBanOf("203.0.113.64"); st != 200 || len(got) != 1 || got[0].Peer != "near" {
+		t.Errorf("a report with peer_secret from 127.0.0.1: %d %s, bans %+v", st, body, got)
+	}
+
 	// an unban from z lifts z's ban only
 	st, body = e.https("POST", "/peer/reports", `{"reports":[{"type":"unban","ip":"203.0.113.60"},{"type":"unban","ip":"203.0.113.63"}]}`,
 		"Bearer z-has-a-long-secret-here")
@@ -367,6 +380,7 @@ func TestTLSListener(t *testing.T) {
 	// client outside allow is refused.
 	tlsOnly := t.TempDir()
 	must(t, os.CopyFS(tlsOnly, os.DirFS(e.etc)))
+	must(t, os.Chmod(filepath.Join(tlsOnly, "peers.conf"), 0600)) // CopyFS does not keep the mode
 	conf, _ := os.ReadFile(filepath.Join(tlsOnly, "band.conf"))
 	text := strings.Replace(string(conf), fmt.Sprintf("listen 127.0.0.1 %d;\n", e.port), "", 1)
 	// Two more listeners on this host's own network address, which is not

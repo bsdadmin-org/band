@@ -82,8 +82,13 @@ logwatcher  ->  matcher  ->  evaluator  ->  executor
   can place in client-controlled text (anchor to the line's start or
   end, or take the first or last occurrence as appropriate). Sample log
   lines and forged lines are tested in config/sample_test.go.
-- Peers: each peer has its own secret, which identifies the caller.
-  Peers are not on the ignore list, but always reach the API. A peer
+- Peers: a report is matched to a peer by its secret (`peer_secret`, or
+  the peer's own) and then by its source address; peers sharing a secret
+  must not share an address. A peer block with one of the host's own
+  single addresses is the host itself, kept in `BandConfig.Self`.
+  Peers live in peers.conf, which is refused if it holds a secret and
+  the group or others can reach it. Peers
+  are not on the ignore list, but always reach the API. A peer
   applies another's reports with its own rules; reports are never
   relayed. Unsent reports wait in the database.
 - Shipped authentication-failure rules use `repeat factor 1`. Shipped

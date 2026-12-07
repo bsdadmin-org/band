@@ -89,6 +89,9 @@ func main() {
 		fmt.Printf("band: configuration in %s is valid (%d logs, %d filters, %d actions, %d rules)\n",
 			cfg.Dir, len(cfg.Logs.Logs), len(cfg.Filters.Filters), len(cfg.Actions.Actions), len(cfg.Rules.Rules))
 		fmt.Println(rulesSummary(cfg))
+		for _, line := range selfPeers(cfg) {
+			fmt.Println(line)
+		}
 		for _, name := range cfg.Rules.EnabledNames() {
 			fmt.Println()
 			for _, line := range cfg.DescribeRule(name) {
@@ -103,6 +106,15 @@ func main() {
 	}
 }
 
+// selfPeers says which peer blocks are this server, and so not used.
+func selfPeers(cfg *config.Config) []string {
+	var out []string
+	for _, p := range cfg.Band.Self {
+		out = append(out, fmt.Sprintf("peer %s is this server (address %s): not used here", p.Name, p.SelfAddr))
+	}
+	return out
+}
+
 func run(cfg *config.Config, verbose bool) error {
 	log.Printf("band %s starting (config %s)", version, cfg.Dir)
 	log.Print(rulesSummary(cfg))
@@ -110,6 +122,9 @@ func run(cfg *config.Config, verbose bool) error {
 		if parts := cfg.Rules.Rules[name].Overridden; len(parts) > 0 {
 			log.Printf("rule %q: set in %s: %s", name, config.RulesLocalFile, strings.Join(parts, ", "))
 		}
+	}
+	for _, line := range selfPeers(cfg) {
+		log.Print(line)
 	}
 	if !cfg.Rules.HasLocal {
 		log.Printf("note: no %s, so every rule runs; list the rules you want in %s to choose",

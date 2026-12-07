@@ -233,7 +233,7 @@ func loopbackNets() []netip.Prefix {
 }
 
 // allowPeers lets every peer's addresses connect to every listener. It runs
-// once band.conf has been read, when the peers are known.
+// once band.conf and peers.conf have been read, when the peers are known.
 func (cfg *BandConfig) allowPeers() {
 	for i := range cfg.Listen {
 		for _, p := range cfg.Peers {

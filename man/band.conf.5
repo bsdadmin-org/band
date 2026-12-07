@@ -8,6 +8,7 @@
 .Os
 .Sh NAME
 .Nm band.conf ,
+.Nm peers.conf ,
 .Nm logs.conf ,
 .Nm actions.conf ,
 .Nm rules.local
@@ -19,6 +20,10 @@ reads its configuration from
 .Bl -tag -width "actions.conf"
 .It Pa band.conf
 global settings
+.It Pa peers.conf
+the other
+.Nm band
+servers that bans are shared with
 .It Pa logs.conf
 the log files rules can read
 .It Pa actions.conf
@@ -32,6 +37,7 @@ the rules that run, and changes to their settings
 .El
 .Pp
 .Pa band.conf ,
+.Pa peers.conf ,
 .Pa logs.conf ,
 .Pa actions.conf
 and
@@ -162,6 +168,33 @@ up to
 .Cm max .
 .Cm factor
 1 turns this off, and is the default.
+.It Ic user Ar name Cm secret Ar string
+A user of the REST API, with HTTP Basic authentication.
+The commands of
+.Xr band 8
+use the first.
+.El
+.Sh PEERS.CONF
+.Nm band
+reads
+.Pa peers.conf
+only if it is mode 0600, or stricter, and owned by root, since it holds
+the peers' secret; a
+.Pa peers.conf
+without peers may have any mode.
+Every server can have the same
+.Pa peers.conf ,
+itself included: a peer block with one of this host's own addresses, a
+single address and not a network, is this server and is skipped.
+.Bl -tag -width Ds
+.It Ic peer_secret Ar string
+The secret of every peer block without its own
+.Ic secret ,
+the same in the
+.Pa peers.conf
+of every server.
+A report is matched to a peer by its secret and the address it comes
+from, so peers with one secret must not share an address.
 .It Ic peer Ar name Brq ...
 Another
 .Nm band
@@ -179,8 +212,9 @@ the peer's API, such as
 needed unless
 .Ic send no
 .It Ic secret Ar string
-shared by the two servers, and different for every peer: it names the
-peer that calls
+a secret for this peer only, instead of
+.Ic peer_secret ;
+the peer has the same one in its block for this server
 .It Ic address Ar network ...
 the peer's addresses and networks; they may always connect to every
 listener, and the peer's reports are accepted only from them.
@@ -196,11 +230,6 @@ send this server's reports to the peer; default yes
 .It Ic receive Cm yes | no
 act on the peer's reports; default yes
 .El
-.It Ic user Ar name Cm secret Ar string
-A user of the REST API, with HTTP Basic authentication.
-The commands of
-.Xr band 8
-use the first.
 .El
 .Sh LOGS.CONF
 .Bl -tag -width Ds

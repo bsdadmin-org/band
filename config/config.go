@@ -48,7 +48,7 @@ type Config struct {
 	Rules   RulesConfig
 }
 
-// Load reads all five config files from dir and validates them.
+// Load reads the config files from dir and validates them.
 // Pass an empty string to use DefaultDir.
 func Load(dir string) (*Config, error) {
 	if dir == "" {
@@ -62,6 +62,7 @@ func Load(dir string) (*Config, error) {
 		load func(string) error
 	}{
 		{"band.conf", func(p string) (err error) { cfg.Band, err = loadBandConfig(p); return }},
+		{PeersFile, func(p string) error { return loadPeersConfig(p, &cfg.Band) }},
 		{"logs.conf", func(p string) (err error) { cfg.Logs, err = loadLogsConfig(p); return }},
 		{"actions.conf", func(p string) (err error) { cfg.Actions, err = loadActionsConfig(p); return }},
 	}

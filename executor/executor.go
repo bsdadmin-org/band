@@ -395,7 +395,7 @@ func (e *Executor) unbanWhere(ip string, keep func(database.Ban) bool) ([]databa
 //
 //	ban, a rule   if the rule is enabled here, ban with its pf and exec
 //	              actions, bantimes and repeat settings
-//	ban, manual   ban with the peer's manual action from band.conf, if set
+//	ban, manual   ban with the peer's manual action from peers.conf, if set
 //	unban         lift the bans made from this peer's reports; this
 //	              server's own bans stay
 //
@@ -470,7 +470,7 @@ func (e *Executor) ApplyPeerReport(from config.PeerConfig, r peer.Report) string
 }
 
 // peerManualBan bans an address a peer banned by hand, with the action and
-// bantime the peer's manual setting in band.conf gives.
+// bantime the peer's manual setting in peers.conf gives.
 func (e *Executor) peerManualBan(from config.PeerConfig, ip string, r peer.Report) string {
 	m := from.Manual
 	if m == nil {
@@ -690,7 +690,7 @@ func (e *Executor) staleReason(ban database.Ban) string {
 		p, ok := e.cfg.Band.Peer(ban.Origin)
 		switch {
 		case !ok:
-			return "peer " + ban.Origin + " is no longer in band.conf"
+			return "peer " + ban.Origin + " is no longer in peers.conf"
 		case !p.Receive:
 			return "reports from peer " + ban.Origin + " are no longer used (receive no)"
 		case ban.Rule == config.ManualRule && (p.Manual == nil || p.Manual.Action != ban.Action):

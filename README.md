@@ -238,16 +238,25 @@ tls {
 
 ## Peers
 
-Each server lists the other in `band.conf`, with the same secret:
+Every server lists its peers in `peers.conf`, beside `band.conf`, with
+one shared secret. The file can be the same on every server: a peer
+block with one of the server's own addresses is that server, and band
+skips it. It holds the secret, so band reads it only when it is mode
+0600 and owned by root.
 
 ```
-# on mx1                                      # on mx2
-peer mx2 {                                    peer mx1 {
-    url     https://mx2.example.com:18443;        url     https://mx1.example.com:18443;
-    secret  "SAME-LONG-SECRET";                   secret  "SAME-LONG-SECRET";
-    address 192.0.2.20;                           address 192.0.2.10;
-    manual  block-all bantime 1d;                 manual  block-all bantime 1d;
-}                                             }
+peer_secret "SAME-LONG-SECRET";     # openssl rand -base64 32
+
+peer mx1 {
+    url     https://mx1.example.com:18443;
+    address 192.0.2.10 2001:db8::10;
+    manual  block-all bantime 1d;
+}
+peer mx2 {
+    url     https://mx2.example.com:18443;
+    address 192.0.2.20 2001:db8::20;
+    manual  block-all bantime 1d;
+}
 ```
 
 When a server bans an address, it reports the ban to its peers. Each
@@ -263,11 +272,12 @@ peer then decides with its own configuration:
 
 Things to know:
 
-- `secret` also identifies the caller, so give every peer its own. Make
-  one with `openssl rand -base64 32`.
-- `address` lists the peer's own addresses. Only they may send its
-  reports, and every listener admits them. They are not on the ignore
-  list.
+- `address` lists the peer's own addresses. A report must carry the
+  secret and come from one of them; that is how band knows which peer
+  sent it. Every listener admits them. They are not on the ignore list.
+- `secret` in a peer block gives that peer a secret of its own instead
+  of `peer_secret`; the peer then needs the same one in its block for
+  this server.
 - `ca` names a file with the peer's self-signed certificate or its CA.
 - `send no` stops reports to a peer, and `receive no` ignores the peer's
   reports.
@@ -325,7 +335,8 @@ the comments of `rules.d/mysql.conf`.
 
 ```
 /usr/local/etc/band/
-├── band.conf      API listeners and users, email, pf, ignore, repeat, peers
+├── band.conf      API listeners and users, email, pf, ignore, repeat
+├── peers.conf     the peers and their secret (mode 0600)
 ├── logs.conf      the log files rules read
 ├── actions.conf   log, email, pf and exec actions
 ├── rules.local    the rules that run, and your overrides
@@ -333,8 +344,8 @@ the comments of `rules.d/mysql.conf`.
 └── rules.d/       shipped rules, and your local.conf
 ```
 
-- **Kept on upgrade:** `band.conf`, `logs.conf`, `actions.conf` and
-  `rules.local`. Each one's `.sample` beside it shows the shipped
+- **Kept on upgrade:** `band.conf`, `peers.conf`, `logs.conf`,
+  `actions.conf` and `rules.local`. Each one's `.sample` beside it shows the shipped
   version.
 - **Replaced on upgrade:** `filters.d/` and `rules.d/`, except your
   `local.conf` files.

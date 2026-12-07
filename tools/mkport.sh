@@ -68,7 +68,7 @@ OPTIONS_DEFINE=	DOCS
 post-install:
 	@\${MKDIR} \${STAGEDIR}\${ETCDIR}/filters.d \${STAGEDIR}\${ETCDIR}/rules.d \\
 		\${STAGEDIR}\${PREFIX}/etc/newsyslog.conf.d \${STAGEDIR}/var/db/band
-.for f in band.conf logs.conf actions.conf rules.local
+.for f in band.conf peers.conf logs.conf actions.conf rules.local
 	\${INSTALL_DATA} \${WRKSRC}/conf/\${f} \${STAGEDIR}\${ETCDIR}/\${f}.sample
 .endfor
 	\${INSTALL_DATA} \${WRKSRC}/conf/filters.d/* \${STAGEDIR}\${ETCDIR}/filters.d
@@ -101,9 +101,9 @@ EOF
 # pkg-plist: every file of conf/ as it is now.
 {
 	echo "sbin/band"
-	for f in band.conf logs.conf actions.conf rules.local; do
+	for f in band.conf peers.conf logs.conf actions.conf rules.local; do
 		case $f in
-		band.conf) echo "@sample(root,wheel,0600) %%ETCDIR%%/$f.sample" ;;
+		band.conf|peers.conf) echo "@sample(root,wheel,0600) %%ETCDIR%%/$f.sample" ;;
 		*) echo "@sample %%ETCDIR%%/$f.sample" ;;
 		esac
 	done
@@ -129,6 +129,8 @@ band is installed. Before starting it:
 
 1. Edit %%ETCDIR%%/band.conf: set the user secret, "to" in the email
    block, and add your own address to ignore. Keep it mode 0600.
+   To share bans with other band servers, list them in
+   %%ETCDIR%%/peers.conf, which band reads only at mode 0600.
 2. Check the rules enabled in %%ETCDIR%%/rules.local, and turn off those
    for software you do not run.
 3. Add these two lines, in this order, to /etc/pf.conf before your own

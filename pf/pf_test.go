@@ -212,16 +212,31 @@ func TestParsePortRangeErrors(t *testing.T) {
 	}
 }
 
-// loadListeners loads the sample configuration with band.conf replaced, and
-// returns its listeners.
+// loadListeners loads the sample configuration with band.conf replaced,
+// its peer lines going to peers.conf, and returns its listeners.
 func loadListeners(t *testing.T, bandConf string) []config.ListenConfig {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS("../conf")); err != nil {
 		t.Fatal(err)
 	}
-	bandConf += "email { to root@example.com; }\n"
+	var band, peers []string
+	for _, l := range strings.SplitAfter(bandConf, "\n") {
+		if strings.HasPrefix(l, "peer ") {
+			peers = append(peers, l)
+		} else {
+			band = append(band, l)
+		}
+	}
+	bandConf = strings.Join(band, "") + "email { to root@example.com; }\n"
 	if err := os.WriteFile(filepath.Join(dir, "band.conf"), []byte(bandConf), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "peers.conf")
+	if err := os.WriteFile(p, []byte(strings.Join(peers, "")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, 0600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.Load(dir)

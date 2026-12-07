@@ -671,43 +671,51 @@ func TestSampleRulesLocalHeaderExample(t *testing.T) {
 	}
 }
 
-// The commented public listener, tls block and peer example in the sample
-// band.conf load once uncommented, with a real certificate in place.
+// The commented public listener and tls block in the sample band.conf, and
+// the peer example in the sample peers.conf, load once uncommented, with a
+// real certificate in place.
 func TestSampleBandConfPeerExample(t *testing.T) {
 	cert, key, err := testcert.Write(t.TempDir(), "band")
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile("../conf/band.conf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	block := false
-	for _, l := range strings.Split(string(data), "\n") {
-		switch {
-		case strings.HasPrefix(l, "#listen "), l == "#tls {", l == "#peer mx2 {":
-			block = !strings.HasPrefix(l, "#listen ")
-			l = l[1:]
-		case block && l == "#}":
-			block = false
-			l = "}"
-		case block && strings.HasPrefix(l, "#    #manual"), block && strings.HasPrefix(l, "#    #send"),
-			block && strings.HasPrefix(l, "#    #receive"):
-			l = "    " + strings.TrimPrefix(l, "#    #")
-		case block:
-			l = l[1:]
-		}
-		l = strings.ReplaceAll(l, "/usr/local/etc/ssl/acme/DOMAIN/fullchain.pem", cert)
-		l = strings.ReplaceAll(l, "/usr/local/etc/ssl/acme/private/DOMAIN/key.pem", key)
-		out = append(out, l)
-	}
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS("../conf")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/band.conf", []byte(strings.Join(out, "\n")), 0600); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"band.conf", config.PeersFile} {
+		data, err := os.ReadFile("../conf/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		block := false
+		for _, l := range strings.Split(string(data), "\n") {
+			switch {
+			case strings.HasPrefix(l, "#peer_secret "):
+				l = l[1:]
+			case strings.HasPrefix(l, "#listen "), l == "#tls {", l == "#peer mx2 {":
+				block = !strings.HasPrefix(l, "#listen ")
+				l = l[1:]
+			case block && l == "#}":
+				block = false
+				l = "}"
+			case block && strings.HasPrefix(l, "#    #manual"), block && strings.HasPrefix(l, "#    #send"),
+				block && strings.HasPrefix(l, "#    #receive"):
+				l = "    " + strings.TrimPrefix(l, "#    #")
+			case block:
+				l = l[1:]
+			}
+			l = strings.ReplaceAll(l, "/usr/local/etc/ssl/acme/DOMAIN/fullchain.pem", cert)
+			l = strings.ReplaceAll(l, "/usr/local/etc/ssl/acme/private/DOMAIN/key.pem", key)
+			out = append(out, l)
+		}
+		if err := os.WriteFile(dir+"/"+name, []byte(strings.Join(out, "\n")), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir+"/"+name, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cfg, err := config.Load(dir)
 	if err != nil {
@@ -722,7 +730,8 @@ func TestSampleBandConfPeerExample(t *testing.T) {
 		t.Error("the public listener admits the admin network and the peer only")
 	}
 	p, ok := b.Peer("mx2")
-	if !ok || p.Manual == nil || p.Manual.Action != "block-all" || !p.Send || !p.Receive || len(p.Addresses) != 2 {
+	if !ok || p.Manual == nil || p.Manual.Action != "block-all" || !p.Send || !p.Receive || len(p.Addresses) != 2 ||
+		p.Secret != b.PeerSecret || p.Secret == "" {
 		t.Errorf("peer mx2: %+v", p)
 	}
 	if b.Bans.Ignored("192.0.2.10") {

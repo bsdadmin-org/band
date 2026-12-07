@@ -6,6 +6,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -134,7 +135,7 @@ func TestSyntaxErrors(t *testing.T) {
 		{map[string]string{"rules.d/r.conf": "rule r1 {\n  log authlog;\n  filter f-any;\n  rate 1 in 1m;\n  action log;\n\n"},
 			"rules.d/r.conf: line 7: unexpected end of file; the block opened at line 1 is not closed"},
 		{map[string]string{"band.conf": "listen 127.0.0.1 8080;\nlisen 198.51.100.4 1;\n"},
-			`band.conf: line 2: unknown directive "lisen"; band.conf takes listen, tls, database, retention, mta, email, pf, ignore, repeat, peer and user`},
+			`band.conf: line 2: unknown directive "lisen"; band.conf takes listen, tls, database, retention, mta, email, pf, ignore, repeat and user`},
 		{map[string]string{"band.conf": "listen 127.0.0.1 8080;\nuser admin role x;\n"},
 			`band.conf: line 2: user "admin": unknown keyword "role"; user takes secret`},
 		{map[string]string{"rules.d/r.conf": "rule r1 {\n  log authlog;\n  limt 2;\n}\n"},
@@ -295,14 +296,15 @@ mta       /usr/local/sbin/sendmail;
 ignore    203.0.113.10;
 ignore    198.51.100.0/24 2001:db8::/48;
 repeat    factor 3 max 7d;
+user      admin secret "a b";
+user      ops secret x;
+`, "peers.conf": `
 peer mx2 {
     url     https://192.0.2.5:18443;
     secret  "p s";
     address 2001:db8::5;
 }
 peer mx3 { secret "q r"; send no; address 192.0.2.6; }
-user      admin secret "a b";
-user      ops secret x;
 `})
 	b := cfg.Band
 	if len(b.Listen) != 1 || b.Listen[0].IP != "::1" || b.Listen[0].Port != 9090 || b.Listen[0].Addr() != "[::1]:9090" || b.Listen[0].TLS {
@@ -343,9 +345,10 @@ func TestListenTLSAndAllow(t *testing.T) {
 listen 127.0.0.1 8080;
 listen 0.0.0.0 18443 tls allow 198.51.100.0/24 192.0.2.10;
 tls { cert %s; key %s; }
-peer mx2 { url https://192.0.2.5:18443; secret "long enough secret here"; address 2001:db8::5; }
 user admin secret x;
-`, cert, key)}).Band
+`, cert, key), "peers.conf": `
+peer mx2 { url https://192.0.2.5:18443; secret "long enough secret here"; address 2001:db8::5; }
+`}).Band
 	if len(b.Listen) != 2 || b.Listen[0].TLS || !b.Listen[1].TLS || b.TLS.Cert != cert || b.TLS.Key != key {
 		t.Fatalf("listen: %+v tls %+v", b.Listen, b.TLS)
 	}
@@ -395,6 +398,7 @@ func TestPeerAddressRanges(t *testing.T) {
 	b := mustLoad(t, map[string]string{"band.conf": `
 listen 127.0.0.1 8080;
 listen 203.0.113.5 18443;
+`, "peers.conf": `
 peer mx2 {
     url     https://[2001:db8:20::1]:18443;
     secret  "a long enough peer secret";
@@ -425,9 +429,10 @@ peer mx2 {
 
 func TestPeerManualAndCA(t *testing.T) {
 	cert, _ := testCert(t)
-	cfg := mustLoad(t, map[string]string{"band.conf": fmt.Sprintf(`
+	cfg := mustLoad(t, map[string]string{"band.conf": `
 listen 127.0.0.1 8080;
 pf { bantime 2h; }
+`, "peers.conf": fmt.Sprintf(`
 peer a { url https://a.example.com:18443; secret one; address 192.0.2.7; ca %s; manual block-all bantime 1d; }
 peer b { url http://b.example.com; secret two; manual block-all; receive no; }
 `, cert)})
@@ -440,6 +445,42 @@ peer b { url http://b.example.com; secret two; manual block-all; receive no; }
 	}
 	if p, ok := cfg.Band.Peer("b"); !ok || p.URL != "http://b.example.com" {
 		t.Errorf("Peer(b) = %+v %v", p, ok)
+	}
+}
+
+// peer_secret is the secret of every peer without its own; peers sharing
+// a secret are told apart by address, and a peer with one of this host's
+// own addresses is this server.
+func TestPeerSecretShared(t *testing.T) {
+	defer func(f func() []netip.Addr) { localAddrs = f }(localAddrs)
+	localAddrs = func() []netip.Addr {
+		return []netip.Addr{netip.MustParseAddr("2001:db8::2"), netip.MustParseAddr("198.51.100.9")}
+	}
+	b := mustLoad(t, map[string]string{"peers.conf": `
+peer a { url https://a.example.com:18443; address 192.0.2.1 2001:db8::1; }
+peer b { url https://b.example.com:18443; address 192.0.2.2 2001:db8::2; }
+peer c { url https://c.example.com:18443; address 192.0.2.3; secret "c has a secret of its own"; }
+peer d { url https://d.example.com:18443; address 198.51.100.0/24; }
+peer_secret "the one long shared secret";
+`}).Band
+	if b.PeerSecret != "the one long shared secret" {
+		t.Errorf("PeerSecret = %q", b.PeerSecret)
+	}
+	var got []string
+	for _, p := range b.Peers {
+		got = append(got, p.Name+"="+p.Secret)
+	}
+	// b is this host; d's network holds this host's address, but a network
+	// is not taken for this host.
+	want := "a=the one long shared secret c=c has a secret of its own d=the one long shared secret"
+	if strings.Join(got, " ") != want {
+		t.Errorf("peers = %q, want %q", strings.Join(got, " "), want)
+	}
+	if len(b.Self) != 1 || b.Self[0].Name != "b" || b.Self[0].SelfAddr != "2001:db8::2" {
+		t.Errorf("Self = %+v", b.Self)
+	}
+	if b.Listen[0].Allowed("192.0.2.2") {
+		t.Error("this host's own peer block is not a peer: its address is not admitted")
 	}
 }
 
@@ -477,25 +518,6 @@ func TestBandConfErrors(t *testing.T) {
 		{"listen 127.0.0.1 8080;\nrepeat facter 2;\n", `unknown keyword "facter"; repeat takes factor, lookback and max`},
 		{"listen 127.0.0.1 8080;\nrepeat;\n", "repeat needs factor, lookback or max"},
 		{"listen 127.0.0.1 8080;\nretention 1.5h;\n", `retention: invalid duration "1.5h"`},
-		{"listen 127.0.0.1 8080;\npeer 192.0.2.5 secret x;\n", "line 2: peer: band 0.9 writes a peer as a block with a name"},
-		{"listen 127.0.0.1 8080;\npeer mx2 { url https://mx2.example.com; }\n", "line 2: peer mx2: needs a secret"},
-		{"listen 127.0.0.1 8080;\npeer mx2 { secret abc; }\n", "line 2: peer mx2: needs a url to send to"},
-		{"listen 127.0.0.1 8080;\npeer mx2 { secret abc; url https://mx2.example.com; }\n", "line 2: peer mx2: needs address with the peer's IP addresses"},
-		{"listen 127.0.0.1 8080;\npeer mx2 { secret x; send no; receive no; }\npeer mx2 { secret y; send no; receive no; }\n", "line 3: peer mx2: already defined at line 2"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; receive no; }\npeer b { secret x; send no; receive no; }\n", "line 3: peer b: has the same secret as peer a (line 2)"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; url ftp://h; }\n", "line 2: peer a: url must be like https://mx2.example.com:18443, not ftp://h"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; url https://h/band; }\n", "url must be like"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; address mx2; }\n", `peer a: address: "mx2" is not an IP address or network`},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; address 192.0.2.1/28; }\n", `peer a: address: "192.0.2.1/28" has host bits set; did you mean 192.0.2.0/28?`},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; address 2001:db8::/129; }\n", `peer a: address: "2001:db8::/129" is not an IP address or network`},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send maybe; }\n", "peer a: send must be yes or no, not maybe"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; ca relative.pem; }\n", `ca: "relative.pem" must be an absolute path`},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; ca /nonexistent.pem; }\n", "peer a: ca: open /nonexistent.pem"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; secrt y; }\n", `peer a: unknown directive "secrt"; a peer block takes url, secret, address, ca, manual, send and receive`},
-		{"listen 127.0.0.1 8080;\npeer a;\n", `peer a: "peer" needs a block`},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; receive no; manual no-such; }\n", `peer a: manual: "no-such" is not a pf or exec action in actions.conf`},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; receive no; manual block-all; }\n", "peer a: manual: needs a bantime"},
-		{"listen 127.0.0.1 8080;\npeer a { secret x; send no; receive no; manual block-all bantime soon; }\n", `bantime: invalid duration "soon"`},
 		{"listen 127.0.0.1 8080;\nlisten 127.0.0.1 8080;\n", "line 2: listen 127.0.0.1:8080: already given at line 1"},
 		{"listen 127.0.0.1 8080 tls;\n", "listen with tls needs a tls { cert ...; key ...; } block"},
 		{"listen 127.0.0.1 8080 tsl;\n", `unknown keyword "tsl"; listen takes tls and allow`},
@@ -511,6 +533,88 @@ func TestBandConfErrors(t *testing.T) {
 	}
 	for _, c := range cases {
 		wantErr(t, map[string]string{"band.conf": c.band}, c.want)
+	}
+}
+
+func TestPeersConfErrors(t *testing.T) {
+	cases := []struct{ peers, want string }{
+		{"peer 192.0.2.5 secret x;\n", "line 1: peer: band 0.9 writes a peer as a block with a name"},
+		{"peer mx2 { url https://mx2.example.com; address 192.0.2.5; }\n", `line 1: peer mx2: needs a secret: peer_secret "..."; for every peer`},
+		{"peer mx2 { secret abc; }\n", "line 1: peer mx2: needs a url to send to"},
+		{"peer mx2 { secret abc; url https://mx2.example.com; }\n", "line 1: peer mx2: needs address with the peer's IP addresses"},
+		{"peer mx2 { secret x; send no; receive no; }\npeer mx2 { secret y; send no; receive no; }\n", "line 2: peer mx2: already defined at line 1"},
+		{"peer a { secret x; send no; address 192.0.2.0/28; }\npeer b { secret x; send no; address 192.0.2.7; }\n",
+			"line 2: peer b: has the same secret as peer a (line 1) and also the address 192.0.2.7"},
+		{"peer_secret x;\npeer a { send no; address 192.0.2.7; }\npeer b { send no; address 2001:db8::7 192.0.2.7; }\n",
+			"line 3: peer b: has the same secret as peer a (line 2) and also the address 192.0.2.7"},
+		{"peer_secret;\n", "peer_secret takes one string"},
+		{"peer_secret a b;\n", "peer_secret takes one string"},
+		{"peer_secret \"\";\n", "peer_secret: the secret is empty"},
+		{"peer_secret a;\npeer_secret b;\n", `line 2: "peer_secret" is already given at line 1`},
+		{"peer a { secret x; url ftp://h; }\n", "line 1: peer a: url must be like https://mx2.example.com:18443, not ftp://h"},
+		{"peer a { secret x; url https://h/band; }\n", "url must be like"},
+		{"peer a { secret x; send no; address mx2; }\n", `peer a: address: "mx2" is not an IP address or network`},
+		{"peer a { secret x; send no; address 192.0.2.1/28; }\n", `peer a: address: "192.0.2.1/28" has host bits set; did you mean 192.0.2.0/28?`},
+		{"peer a { secret x; send no; address 2001:db8::/129; }\n", `peer a: address: "2001:db8::/129" is not an IP address or network`},
+		{"peer a { secret x; send maybe; }\n", "peer a: send must be yes or no, not maybe"},
+		{"peer a { secret x; send no; ca relative.pem; }\n", `ca: "relative.pem" must be an absolute path`},
+		{"peer a { secret x; send no; ca /nonexistent.pem; }\n", "peer a: ca: open /nonexistent.pem"},
+		{"peer a { secret x; send no; secrt y; }\n", `peer a: unknown directive "secrt"; a peer block takes url, secret, address, ca, manual, send and receive`},
+		{"peer a;\n", `peer a: "peer" needs a block`},
+		{"peer a { secret x; send no; receive no; manual no-such; }\n", `peer a: manual: "no-such" is not a pf or exec action in actions.conf`},
+		{"peer a { secret x; send no; receive no; manual block-all; }\n", "peer a: manual: needs a bantime"},
+		{"peer a { secret x; send no; receive no; manual block-all bantime soon; }\n", `bantime: invalid duration "soon"`},
+		{"listen 127.0.0.1 8080;\n", `line 1: unknown directive "listen"; peers.conf takes peer_secret and peer`},
+	}
+	for _, c := range cases {
+		wantErr(t, map[string]string{"peers.conf": c.peers}, c.want)
+	}
+	// peers and their secret do not go in band.conf
+	wantErr(t, map[string]string{"band.conf": "listen 127.0.0.1 8080;\npeer_secret x;\n"},
+		"band.conf: line 2: peer_secret belongs in peers.conf, beside band.conf")
+	wantErr(t, map[string]string{"band.conf": "listen 127.0.0.1 8080;\npeer a { secret x; send no; }\n"},
+		"band.conf: line 2: peer belongs in peers.conf")
+}
+
+// peers.conf holds secrets: band reads one only when the group and others
+// have no access to it. One with comments only may have any mode.
+func TestPeersConfMode(t *testing.T) {
+	dir := layout(t, map[string]string{"peers.conf": "peer_secret \"a long enough shared secret\";\n"})
+	p := filepath.Join(dir, "peers.conf")
+	if _, err := Load(dir); err != nil {
+		t.Fatalf("mode 0600: %v", err)
+	}
+	for _, mode := range []os.FileMode{0640, 0604, 0660} {
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Load(dir)
+		if want := fmt.Sprintf("is mode %04o and holds the peers' secrets; make it readable by root only: chmod 0600", mode); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("mode %04o: %v", mode, err)
+		}
+	}
+	if err := os.WriteFile(p, []byte("# no peers yet\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err != nil {
+		t.Errorf("comments only, mode 0644: %v", err)
+	}
+	if os.Geteuid() == 0 {
+		if err := os.WriteFile(p, []byte("peer_secret \"a long enough shared secret\";\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(p, 65534, -1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "is owned by uid 65534") {
+			t.Errorf("owned by another user: %v", err)
+		}
 	}
 }
 

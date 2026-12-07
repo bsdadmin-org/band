@@ -18,7 +18,7 @@
 #                   DEVELOPING.md, "The FreeBSD port")
 
 PREFIX?=	/usr/local
-VERSION?=	0.1.1
+VERSION?=	0.1.2
 GO?=		go
 PKGDIR?=	packages
 PORTDIR?=	port
@@ -65,7 +65,7 @@ install: band
 	gzip -9nc man/band.8 > ${MANDIR}/man8/band.8.gz
 	gzip -9nc man/band.conf.5 > ${MANDIR}/man5/band.conf.5.gz
 	sh tools/install-conf.sh conf ${CONFDIR} ${EXAMPLESDIR}
-	chmod 0600 ${CONFDIR}/band.conf
+	chmod 0600 ${CONFDIR}/band.conf ${CONFDIR}/peers.conf
 
 # The package holds a static binary built for FreeBSD (pure Go, no cgo), so
 # it can be built on any FreeBSD architecture for any other.

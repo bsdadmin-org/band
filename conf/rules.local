@@ -79,7 +79,6 @@ enable ssh-auth-failures;
 #    var    bad-users 'honeypot-user|bob@example\.com';
 #    rate   1 in 1m;
 #    action block-mail bantime 1h;
-#    action email-alert;
 #}
 
 enable mail-auth-failures;

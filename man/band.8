@@ -221,7 +221,9 @@ pfctl -a band-api -s rules
 .Bl -tag -width "/usr/local/etc/newsyslog.conf.d/band.conf" -compact
 .It Pa /usr/local/etc/band/band.conf
 global settings: API listeners, database, email, pf, ignore list,
-repeat offenders, peers and API users
+repeat offenders and API users
+.It Pa /usr/local/etc/band/peers.conf
+the peers and their secret; read only at mode 0600
 .It Pa /usr/local/etc/band/logs.conf
 the log files rules can read
 .It Pa /usr/local/etc/band/actions.conf

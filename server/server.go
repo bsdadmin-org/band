@@ -254,23 +254,39 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
-// peerFor returns the peer whose secret a request carries
-// (Authorization: Bearer SECRET). Every secret is compared, in constant time.
-func (s *Server) peerFor(r *http.Request) (config.PeerConfig, bool) {
-	secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || secret == "" {
-		return config.PeerConfig{}, false
+// peerFor returns the peer a request comes from: of the peers whose secret
+// it carries (Authorization: Bearer SECRET), the one whose addresses hold
+// ip, or one without addresses (receive no). known is false when no peer
+// has the secret; ok is false when some do but none may send from ip.
+// Every secret is compared, in constant time.
+func (s *Server) peerFor(r *http.Request, ip string) (p config.PeerConfig, known, ok bool) {
+	secret, hasBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !hasBearer || secret == "" {
+		return config.PeerConfig{}, false, false
 	}
 	got := sha256.Sum256([]byte(secret))
-	var found config.PeerConfig
-	match := false
-	for _, p := range s.cfg.Band.Peers {
-		want := sha256.Sum256([]byte(p.Secret))
-		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
-			found, match = p, true
+	var byAddr, noAddr *config.PeerConfig
+	for i := range s.cfg.Band.Peers {
+		c := &s.cfg.Band.Peers[i]
+		want := sha256.Sum256([]byte(c.Secret))
+		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+			continue
+		}
+		known = true
+		switch {
+		case c.HasAddress(ip):
+			byAddr = c
+		case len(c.Addresses) == 0 && noAddr == nil:
+			noAddr = c
 		}
 	}
-	return found, match
+	switch {
+	case byAddr != nil:
+		return *byAddr, true, true
+	case noAddr != nil:
+		return *noAddr, true, true
+	}
+	return config.PeerConfig{}, known, false
 }
 
 // handlePeerReports acts on a batch of reports from a peer.
@@ -280,15 +296,15 @@ func (s *Server) handlePeerReports(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too many failed logins; try again later")
 		return
 	}
-	p, ok := s.peerFor(r)
-	if !ok {
+	p, known, ok := s.peerFor(r, ip)
+	if !known {
 		log.Printf("server: peer report from %s with an unknown secret", ip)
 		s.limiter.fail(ip)
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	if len(p.Addresses) > 0 && !p.HasAddress(ip) {
-		log.Printf("server: peer %s's secret used from %s, which is not one of its addresses", p.Name, ip)
+	if !ok {
+		log.Printf("server: peer report from %s: the secret is a peer's, but no peer with that secret has this address", ip)
 		s.limiter.fail(ip)
 		writeError(w, http.StatusForbidden, "this address is not one of the peer's addresses here")
 		return

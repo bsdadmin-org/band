@@ -498,7 +498,7 @@ func (d *DB) CountPeerEvents(peer string) (int, error) {
 }
 
 // PrunePeerEvents drops reports older than maxAge, and every report for a
-// peer not in peers (one removed from band.conf). It returns how many went.
+// peer not in peers (one removed from peers.conf). It returns how many went.
 func (d *DB) PrunePeerEvents(peers []string, maxAge time.Duration) (int64, error) {
 	res, err := d.db.Exec(`DELETE FROM peer_outbox WHERE created < ?`, time.Now().Add(-maxAge).Unix())
 	if err != nil {

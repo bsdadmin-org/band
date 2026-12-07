@@ -19,7 +19,7 @@
 # rules.local. Those directories get a FILE.sample only when you have edited
 # a shipped file and a new version of it arrives; it holds the new version,
 # and is removed once the file matches the shipped one again. band.conf,
-# logs.conf, actions.conf and rules.local are yours to edit, and as with
+# peers.conf, logs.conf, actions.conf and rules.local are yours to edit, and as with
 # FreeBSD ports each keeps a FILE.sample of the current shipped version.
 # The READMEs are documentation and are always replaced.
 
@@ -80,6 +80,7 @@ install -d -m 0750 "$dest" "$dest/filters.d" "$dest/rules.d"
 install -d -m 0755 "$examples" "$examples/filters.d" "$examples/rules.d"
 
 conf band.conf 0600 always
+conf peers.conf 0600 always
 conf logs.conf 0640 always
 conf actions.conf 0640 always
 

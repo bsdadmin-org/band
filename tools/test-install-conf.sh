@@ -20,6 +20,7 @@ ok '[ -z "$(find "$t/conf/filters.d" "$t/conf/rules.d" -name "*.sample")" ]' "no
 ok '[ -f "$t/conf/band.conf.sample" ] && [ -f "$t/conf/rules.local.sample" ]' "the administrator's files get a .sample"
 ok 'echo "$out" | grep -q "^installed $t/conf/filters.d/sshd.conf$"' "prints installed <path>"
 ok '[ "$(ls -l "$t/conf/band.conf" | cut -c1-10)" = "-rw-------" ]' "band.conf is mode 0600"
+ok '[ "$(ls -l "$t/conf/peers.conf" | cut -c1-10)" = "-rw-------" ] && [ "$(ls -l "$t/conf/peers.conf.sample" | cut -c1-10)" = "-rw-------" ]' "peers.conf and its .sample are mode 0600"
 ok '[ "$(ls -ld "$t/conf" | cut -c1-10)" = "drwxr-x---" ]' "the configuration directory is mode 0750"
 ok 'cmp -s "$t/ex/rules.d/sshd.conf" "$t/src/rules.d/sshd.conf"' "the examples directory holds the installed version"
 
