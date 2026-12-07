@@ -1,0 +1,90 @@
+# rules.d - rules linking a log, filters, a rate limit and actions, one file
+# per program
+#
+# band reads every *.conf file in this directory, in alphabetical order.
+# Other files (this README, *.sample, editor backups) are ignored. A rule
+# name may be defined only once across all the files.
+#
+# Only the rules listed in ../rules.local run. The rules here are the
+# library to choose from; you do not need to delete the ones you do not
+# use.
+#
+# The files here are shipped with band and replaced on upgrade when you
+# have not changed them. Do not edit them: change a rule's settings (its
+# lists, rate, actions, log or repeat) with an override in ../rules.local,
+# which upgrades never touch. Put rules of your own in local.conf here,
+# then enable them in rules.local.
+#
+# A rule is written:
+#
+#   rule NAME {
+#       log     LOG;                          # a name from logs.conf
+#       filter  FILTER [VAR='VALUE' ...];     # one or more; tried in order
+#       rate    N in DURATION;
+#       action  ACTION [bantime DURATION];    # one or more; run in order
+#       repeat  [factor N] [lookback D] [max D];   # optional
+#   }
+#
+# N matches from one IP within DURATION trigger the actions.
+# Durations: 90 (seconds), 90s, 5m, 12h, 7d.
+# pf actions need a bantime: set it here, or set bantime in the pf block of
+# band.conf to cover rules that leave it out. exec actions may have one.
+# When it expires the IP is removed from the action's pf table. Repeat
+# offenders get longer bans (repeat in band.conf).
+#
+# A rule can change repeat for its own bans. Anything it leaves out comes
+# from band.conf; factor 1 turns longer bans off for the rule:
+#
+#   repeat  factor 1;                       # 1 = off; 2 doubles the bantime per earlier ban
+#   repeat  factor 2 lookback 30d max 30d;  # earlier bans within lookback count; max is the longest ban
+#
+# A rule may list several filters; a line matching any one of them counts,
+# and all of them add up toward the same limit.
+#
+# ── Writing bad-users and bad-domains lists ──────────────────────────────────
+#
+# Both are regular expressions. Separate entries with "|" and always put the
+# whole list in single quotes: filter ssh-bad-user bad-users='root|admin\d*';
+# Matching ignores upper/lower case.
+#
+# bad-users (filters smtp-sasl-bad-user, dovecot-bad-user, ssh-bad-user) is
+# matched against the WHOLE login, which is either a plain username or a
+# full email address:
+#
+#   Entry                      Blocks                     Does not block
+#   root                       root, ROOT                 root@example.com, rooter
+#   admin\d*                   admin, admin1, admin42     administrator
+#   test\d*                    test, test7                tester
+#   bob@example\.com           bob@example.com            bob, bob@other.com
+#   root(@.*)?                 root, root@any.domain      rooter
+#   info@.*                    info@ at any domain        info
+#
+# bad-domains (filters smtp-sasl-bad-domain, dovecot-bad-domain) is matched
+# against the part of an email address after the "@". Write domains only,
+# without the "@":
+#
+#   Entry                      Blocks                     Does not block
+#   spam\.example              x@spam.example             x@sub.spam.example
+#   (sub|mail)\.spam\.example  x@sub.spam.example         x@spam.example
+#   ([^@.]+\.)*spam\.example   spam.example and all of    x@notspam.example
+#                              its subdomains
+#   junk\.(test|example)       x@junk.test, x@junk.example
+#
+# Escape every dot with a backslash: "\." matches only a dot, while a bare
+# "." matches any character, so spam.example would also block
+# x@spamXexample.
+#
+# To block a domain AND some individual logins, list both filters in one
+# rule (as mail-bad-users in mail.conf does), or give each its own rule to
+# use a different limit or bantime.
+#
+# ── Using one list in several places ─────────────────────────────────────────
+#
+# Set a list once in ../rules.local and it reaches every filter in the rule
+# that takes it, so mail-bad-users' Postfix and Dovecot filters share one
+# bad-users list:
+#
+#   override mail-bad-users {
+#       var bad-users   'root|admin\d*';
+#       var bad-domains '([^@.]+\.)*spam\.example';
+#   }

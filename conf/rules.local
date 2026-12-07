@@ -1,0 +1,239 @@
+# rules.local - the rules band runs, and your settings for them
+#
+# This file is yours: the files in rules.d/ are shipped with band and
+# replaced on upgrade, so keep your changes here.
+#
+#   enable RULE;               runs a rule
+#   override RULE { ... }      changes a rule's settings
+#
+# Only enabled rules run. Every rule defined in rules.d/ is listed here,
+# commented out; remove the "#" in front of each rule you want. Rules not
+# enabled are still checked for mistakes when band starts, but do nothing,
+# and their logs are not watched.
+#
+# A name that is not defined in rules.d/ stops band from starting, so a typo
+# cannot quietly switch a rule off. "band -t" lists the rules that are
+# enabled and the ones that are not; rules added by an upgrade start out
+# switched off and appear in that list.
+#
+# For a description of each rule, see its file in rules.d/.
+#
+# ── Changing a rule's settings ───────────────────────────────────────────────
+#
+# Under each enable line is an override block, commented out, holding the
+# rule's settings as shipped. To change one, remove the "#" from the
+# "override" line, from the lines you change, and from the closing "}".
+# Lines left commented keep the rule's shipped value, so an upgrade that
+# improves the rule still reaches them. Only what you list changes:
+#
+#   log NAME;                 reads a different entry from logs.conf
+#   var NAME 'VALUE';         sets the variable on every filter in the rule
+#                             that takes it; for mail-bad-users, bad-users
+#                             reaches both the Postfix and the Dovecot filters
+#   rate N in DURATION;       replaces the rule's limit and window
+#   action NAME [bantime D];  the action lines together replace the rule's
+#                             whole list: uncomment every action you want
+#                             to keep, not just the one you change
+#   repeat [factor N] [lookback D] [max D];
+#                             repeat offenders; one left out keeps the
+#                             rule's value, or band.conf's. A rule without
+#                             a repeat line uses repeat in band.conf.
+#
+# An override does not enable a rule; remove the "#" from its enable line
+# too. "band -t" shows each enabled rule's settings and marks the ones set
+# here. For example, to ban SSH guessers for a day:
+#
+#   enable ssh-bad-users;
+#   override ssh-bad-users {
+#   #    log    authlog;
+#   #    var    bad-users 'honeypot-user';
+#   #    rate   2 in 10m;
+#       action block-ssh bantime 24h;
+#       action log;
+#   }
+
+# ── sshd (rules.d/sshd.conf) ────────────────────────────────────────────────
+#enable ssh-bad-users;
+#override ssh-bad-users {
+#    log    authlog;
+#    var    bad-users 'honeypot-user';
+#    rate   2 in 10m;
+#    action block-ssh bantime 1h;
+#    action log;
+#}
+
+enable ssh-auth-failures;
+#override ssh-auth-failures {
+#    log    authlog;
+#    rate   3 in 10m;
+#    action block-ssh bantime 15m;
+#    action log;
+#    repeat factor 1;
+#}
+
+# ── Postfix and Dovecot (rules.d/mail.conf) ─────────────────────────────────
+#enable mail-bad-users;
+#override mail-bad-users {
+#    log    maillog;
+#    var    bad-domains 'example\.com|([^@.]+\.)*example\.com';
+#    var    bad-users 'honeypot-user|bob@example\.com';
+#    rate   1 in 1m;
+#    action block-mail bantime 1h;
+#    action email-alert;
+#}
+
+enable mail-auth-failures;
+#override mail-auth-failures {
+#    log    maillog;
+#    rate   3 in 10m;
+#    action block-mail bantime 15m;
+#    action log;
+#    repeat factor 1;
+#}
+
+enable mail-postscreen;
+#override mail-postscreen {
+#    log    maillog;
+#    rate   3 in 1h;
+#    action block-mail bantime 1h;
+#}
+
+enable mail-rejects;
+#override mail-rejects {
+#    log    maillog;
+#    rate   20 in 10m;
+#    action log;
+#}
+
+# ── nginx (rules.d/nginx.conf) ──────────────────────────────────────────────
+enable web-binary-requests;
+#override web-binary-requests {
+#    log    nginx-access;
+#    rate   1 in 1m;
+#    action block-web bantime 1d;
+#    action log;
+#}
+
+enable web-path-traversal;
+#override web-path-traversal {
+#    log    nginx-access;
+#    var    targets '\.env\b|\.git/|\.aws/|\.ssh/|id_rsa|\.htpasswd|wp-config\.php|etc(?:/|%2f)(?:passwd|shadow|hosts)|proc(?:/|%2f)self|win\.ini|boot\.ini|web\.config';
+#    rate   1 in 1m;
+#    action block-web bantime 1d;
+#    action log;
+#}
+
+#enable web-scanners;
+#override web-scanners {
+#    log    nginx-access;
+#    var    bad-agents 'sqlmap|nikto|nmap|masscan|zgrab|wpscan|nuclei|dirbuster|gobuster|ffuf|feroxbuster|l9explore';
+#    var    bad-paths '/\.env\b|/\.git/|/\.aws/|/\.ssh/|/\.DS_Store|/config\.json|/phpinfo\.php|/phpmyadmin|/pma/|/myadmin|/adminer|/vendor/phpunit|/cgi-bin/|/boaform|/actuator/|/HNAP1|/etc/passwd|/proc/self/|/wp-admin|/wp-login\.php|/wp-includes|/downloader/|/magento_version';
+#    rate   3 in 10m;
+#    action block-web bantime 24h;
+#    action log;
+#}
+
+enable web-excessive-40x;
+#override web-excessive-40x {
+#    log    nginx-access;
+#    rate   30 in 1m;
+#    action block-web bantime 1h;
+#    action log;
+#}
+
+#enable web-rate-limited;
+#override web-rate-limited {
+#    log    nginx-error;
+#    rate   20 in 1m;
+#    action block-web bantime 1h;
+#    action log;
+#}
+
+# ── WordPress (rules.d/wordpress.conf) ──────────────────────────────────────
+#enable wordpress-login-failures;
+#override wordpress-login-failures {
+#    log    nginx-access;
+#    rate   5 in 10m;
+#    action block-web bantime 1h;
+#    action log;
+#}
+
+#enable wordpress-xmlrpc;
+#override wordpress-xmlrpc {
+#    log    nginx-access;
+#    rate   5 in 1m;
+#    action block-web bantime 1h;
+#    action log;
+#}
+
+# ── Magento 2 (rules.d/magento.conf) ────────────────────────────────────────
+#enable magento-login-flood;
+#override magento-login-flood {
+#    log    nginx-access;
+#    rate   10 in 5m;
+#    action block-web bantime 1h;
+#    action log;
+#}
+
+#enable magento-signup-spam;
+#override magento-signup-spam {
+#    log    nginx-access;
+#    rate   5 in 1h;
+#    action block-web bantime 24h;
+#    action log;
+#}
+
+#enable magento-card-testing;
+#override magento-card-testing {
+#    log    nginx-access;
+#    rate   5 in 10m;
+#    action block-web bantime 24h;
+#    action email-alert;
+#}
+
+# ── Roundcube (rules.d/roundcube.conf) ──────────────────────────────────────
+#enable roundcube-login-failures;
+#override roundcube-login-failures {
+#    log    roundcube;
+#    rate   5 in 10m;
+#    action block-web bantime 1h;
+#    action log;
+#}
+
+# ── ISPConfig 3 (rules.d/ispconfig.conf) ────────────────────────────────────
+#enable ispconfig-login-failures;
+#override ispconfig-login-failures {
+#    log    ispconfig;
+#    rate   5 in 10m;
+#    action block-ispconfig bantime 1h;
+#    action email-alert;
+#}
+
+# ── MySQL and MariaDB (rules.d/mysql.conf) ──────────────────────────────────
+#enable mysql-auth-failures;
+#override mysql-auth-failures {
+#    log    mysql;
+#    rate   5 in 10m;
+#    action block-mysql bantime 1h;
+#    action log;
+#    repeat factor 1;
+#}
+
+# ── FreeSWITCH (rules.d/freeswitch.conf) ────────────────────────────────────
+#enable sip-scanners;
+#override sip-scanners {
+#    log    freeswitch;
+#    var    profiles 'internal';
+#    rate   1 in 1m;
+#    action block-sip bantime 7d;
+#    action log;
+#}
+
+#enable sip-auth-failures;
+#override sip-auth-failures {
+#    log    freeswitch;
+#    rate   3 in 10m;
+#    action block-sip bantime 10m;
+#    action log;
+#    repeat factor 1;
+#}

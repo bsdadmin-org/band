@@ -1,0 +1,323 @@
+.\"-
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 The band authors
+.\"
+.Dd December 6, 2026
+.Dt BAND 8
+.Os
+.Sh NAME
+.Nm band
+.Nd ban abusive addresses found in logs, with pf
+.Sh SYNOPSIS
+.Nm
+.Op Fl tvV
+.Op Fl c Ar configdir
+.Nm
+.Op Fl c Ar configdir
+.Cm bans
+.Op Ar pattern
+.Nm
+.Op Fl c Ar configdir
+.Cm ban
+.Ar address action
+.Op Ar bantime
+.Nm
+.Op Fl c Ar configdir
+.Cm unban
+.Ar address
+.Nm
+.Op Fl c Ar configdir
+.Cm peers
+.Sh DESCRIPTION
+.Nm
+follows log files, counts the lines that match a rule's filters per
+source address, and when an address reaches the rule's limit, runs its
+actions: log, send email, block the address in a
+.Xr pf 4
+anchor for a while, or run a command.
+Only the rules enabled in
+.Pa rules.local
+run.
+.Pp
+Bans are kept in a database: they survive restarts, and
+.Nm
+rebuilds its pf anchors from them at startup.
+A REST API, also over HTTPS on a public address, lists, makes and lifts
+bans.
+Several
+.Nm
+servers can share bans as peers; each acts on the others' reports with
+its own rules.
+The configuration is described in
+.Xr band.conf 5 .
+.Sh OPTIONS
+.Bl -tag -width "-c configdir"
+.It Fl c Ar configdir
+Read the configuration from
+.Ar configdir .
+The default is
+.Pa /usr/local/etc/band .
+.It Fl t
+Check the configuration, print the rules that are enabled and those that
+are not, print each enabled rule as it will run, and exit.
+Each rule is printed in the syntax of
+.Pa rules.d ,
+with a comment on every line whose value came from
+.Pa rules.local
+or
+.Pa band.conf .
+.It Fl v
+Log every match with its running count, not only the matches that reach
+a rule's limit.
+.It Fl V
+Print the version and exit.
+.El
+.Sh COMMANDS
+The commands talk to the running daemon through its REST API, using the
+first
+.Ic listen
+address without
+.Cm tls
+in
+.Pa band.conf
+.Pq or the first with it
+and the first
+.Ic user .
+They must be run by a user that can read
+.Pa band.conf ,
+normally root.
+.Bl -tag -width "unban address"
+.It Cm bans Op Ar pattern
+List the active bans: address, action, rule, expiry and the time left.
+With
+.Ar pattern ,
+list only the addresses that contain it, such as
+.Ql 192.0.2.\&
+or
+.Ql 2001:db8:\& .
+When a ban was made from a peer's report, a FROM column names the peer.
+.It Cm ban Ar address action Op Ar bantime
+Ban
+.Ar address
+by hand with
+.Ar action ,
+a pf or exec action from
+.Pa actions.conf ,
+for
+.Ar bantime ,
+such as
+.Ql 90s ,
+.Ql 30m ,
+.Ql 12h
+or
+.Ql 7d .
+Without
+.Ar bantime ,
+.Ic bantime
+in the
+.Ic pf
+block of
+.Pa band.conf
+is used.
+Bans by hand are recorded under the rule name
+.Ql manual ,
+are restored at startup like any other, and count as earlier bans for
+repeat offenders.
+An address on the ignore list cannot be banned.
+.It Cm unban Ar address
+Lift every ban of
+.Ar address ,
+whichever rule or peer made it, and forget its earlier bans, so its next
+ban lasts the normal bantime.
+The peers are told, and lift the bans they made from this server's
+reports.
+.It Cm peers
+Show each peer: whether reports go to it and are taken from it, how many
+reports wait to be sent, when it last accepted and last sent reports, and
+the error of the last send that failed.
+.El
+.Sh API
+Requests need HTTP Basic authentication with a
+.Ic user
+from
+.Pa band.conf ,
+except
+.Pa /health .
+Replies are JSON.
+.Bl -tag -width "GET /status/violations"
+.It Cm GET Pa /bans
+The active bans, soonest to expire first.
+.It Cm POST Pa /bans
+Ban by hand, with a body such as:
+.Bd -literal -offset indent
+{"ip": "192.0.2.1", "action": "block-all", "bantime": "7d"}
+.Ed
+.It Cm DELETE Pa /bans/ Ns Ar address
+Lift every ban of
+.Ar address .
+.It Cm GET Pa /status/violations
+The newest matched log lines.
+.It Cm GET Pa /status/logs
+The state of each log file followed.
+.It Cm GET Pa /status/peers
+The state of each peer.
+.It Cm GET Pa /version , /health
+.El
+.Pp
+.Pa /bans
+and
+.Pa /status/violations
+take
+.Ql ip= Ns Ar pattern ,
+which keeps the entries whose address contains
+.Ar pattern ,
+case ignored.
+.Pa /bans
+and
+.Pa /status/violations
+also take
+.Ql limit= Ns Ar n ,
+from 1 to 1000: the bans that expire soonest, all without it, or the
+newest violations, 50 without it.
+.Sh PF
+.Nm
+blocks addresses through anchors of its own.
+Each pf action in
+.Pa actions.conf
+gets the anchor
+.Pa band/ Ns Ar action ,
+holding a table named
+.Ql banned
+and block rules generated from the action: one for what banned addresses
+send to the action's ports, and one for what this host sends them from
+those ports.
+The anchor
+.Pa band-api
+lets loopback, the peers and each listener's
+.Cm allow
+list reach the ports of the API listeners that are not on loopback, and
+blocks everyone else from them.
+.Xr pf.conf 5
+needs two lines, in this order, before its own filter rules:
+.Bd -literal -offset indent
+anchor "band-api"
+anchor "band/*"
+.Ed
+.Pp
+Do not limit
+.Ql band/*
+to
+.Cm in :
+it also blocks what this host sends banned addresses.
+To inspect the anchors:
+.Bd -literal -offset indent
+pfctl -a band -s Anchors
+pfctl -a band/block-ssh -s rules
+pfctl -a band/block-ssh -t banned -T show
+pfctl -a band-api -s rules
+.Ed
+.Sh FILES
+.Bl -tag -width "/usr/local/etc/newsyslog.conf.d/band.conf" -compact
+.It Pa /usr/local/etc/band/band.conf
+global settings: API listeners, database, email, pf, ignore list,
+repeat offenders, peers and API users
+.It Pa /usr/local/etc/band/logs.conf
+the log files rules can read
+.It Pa /usr/local/etc/band/actions.conf
+the actions rules can run
+.It Pa /usr/local/etc/band/filters.d/*.conf
+the filters, one file per program
+.It Pa /usr/local/etc/band/rules.d/*.conf
+the rules, one file per program
+.It Pa /usr/local/etc/band/rules.local
+the rules that run, and changes to their settings
+.It Pa /var/db/band/band.db
+the database of bans, violations and peer reports waiting to be sent
+.It Pa /var/log/band.log
+the log, written by
+.Xr daemon 8
+.It Pa /usr/local/etc/rc.d/band
+the
+.Xr rc 8
+script
+.It Pa /usr/local/etc/newsyslog.conf.d/band.conf
+rotation of
+.Pa /var/log/band.log
+.It Pa /usr/local/share/doc/band/README.md
+the full documentation
+.El
+.Pp
+The files in
+.Pa filters.d
+and
+.Pa rules.d
+are replaced on upgrade; filters and rules of your own go in
+.Pa filters.d/local.conf
+and
+.Pa rules.d/local.conf .
+.Sh EXIT STATUS
+.Ex -std
+The daemon also exits with 1 when its configuration is not valid or an
+API listener cannot be opened, after removing every block it applied.
+The commands exit with 64 when they are used wrongly.
+.Sh EXAMPLES
+Enable and start
+.Nm :
+.Bd -literal -offset indent
+sysrc band_enable=YES
+service band configtest
+service band start
+.Ed
+.Pp
+The
+.Xr rc.conf 5
+variables are
+.Va band_enable ,
+.Va band_config
+.Pq the configuration directory ,
+.Va band_logfile
+and
+.Va band_args ,
+such as
+.Ql -v .
+.Pp
+List the bans of addresses in 192.0.2.0/24, ban one for a week from all
+ports, and lift the ban:
+.Bd -literal -offset indent
+band bans 192.0.2.
+band ban 192.0.2.7 block-all 7d
+band unban 192.0.2.7
+.Ed
+.Pp
+Query the API on the shipped listen address:
+.Bd -literal -offset indent
+curl -u admin:SECRET http://127.0.0.1:18080/bans
+curl -u admin:SECRET 'http://127.0.0.1:18080/bans?ip=192.0.2.'
+curl -u admin:SECRET http://127.0.0.1:18080/status/logs
+.Ed
+.Sh SEE ALSO
+.Xr pf 4 ,
+.Xr band.conf 5 ,
+.Xr pf.conf 5 ,
+.Xr rc.conf 5 ,
+.Xr daemon 8 ,
+.Xr newsyslog 8 ,
+.Xr pfctl 8
+.Pp
+.Pa /usr/local/share/doc/band/README.md
+.Sh CAVEATS
+.Nm
+must run as root, to run
+.Xr pfctl 8
+and read the logs.
+.Pp
+A ban drops all of the address's open connections, not only those to
+the banned ports, unless
+.Cm kill_states
+is
+.Cm no .
+.Pp
+While
+.Nm
+is stopped, nothing is blocked.
