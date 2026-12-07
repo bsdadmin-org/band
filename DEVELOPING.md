@@ -139,7 +139,9 @@ make repo REPO_KEY=/root/band-repo.key
 The binary is pure Go and static, so one host can build packages for every
 architecture. The package's ABI says which FreeBSD it installs on: by
 default this host's major version; `PKG_ABI=FreeBSD:14:amd64` builds for
-another. `PKG_MAINTAINER` and `PKG_WWW` set those fields in the package.
+another. `PKG_MAINTAINER` and `PKG_WWW` set those fields in the package;
+`make package` defaults them to admin@bsdadmin.org and
+https://github.com/bsdadmin-org/band.
 The package installs the same files as `make install`, plus README.md and
 CHANGES.md in `/usr/local/share/doc/band`.
 

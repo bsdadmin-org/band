@@ -23,6 +23,8 @@ GO?=		go
 PKGDIR?=	packages
 PORTDIR?=	port
 PORT_MAINTAINER?=	admin@bsdadmin.org
+PKG_MAINTAINER?=	admin@bsdadmin.org
+PKG_WWW?=	https://github.com/bsdadmin-org/band
 
 BINDIR=		${PREFIX}/sbin
 MANDIR=		${PREFIX}/share/man
@@ -70,7 +72,8 @@ install: band
 package:
 	env CGO_ENABLED=0 GOOS=freebsd ${GOARCH:DGOARCH=${GOARCH}} \
 	    ${GO} build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o band.pkgbin .
-	${GOARCH:DGOARCH=${GOARCH}} sh tools/mkpkg.sh ${VERSION} band.pkgbin ${PKGDIR}
+	PKG_MAINTAINER=${PKG_MAINTAINER} PKG_WWW=${PKG_WWW} ${GOARCH:DGOARCH=${GOARCH}} \
+	    sh tools/mkpkg.sh ${VERSION} band.pkgbin ${PKGDIR}
 	rm -f band.pkgbin
 
 repo:

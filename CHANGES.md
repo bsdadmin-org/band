@@ -1,3 +1,11 @@
+# Changes in 0.1.2
+
+- **`make package` sets the maintainer and web site.** Packages built
+  with `make package` had maintainer root@localhost and web site
+  https://localhost/band; they now default to admin@bsdadmin.org and
+  https://github.com/bsdadmin-org/band. `PKG_MAINTAINER` and `PKG_WWW`
+  still change them.
+
 # Changes in 0.1.1
 
 The first public release.
