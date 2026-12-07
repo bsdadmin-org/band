@@ -19,25 +19,25 @@
 
 . /etc/rc.subr
 
-name="band"
-rcvar="band_enable"
+name=band
+rcvar=band_enable
+desc="Ban abusive addresses found in logs, with pf"
 
 load_rc_config $name
 
-: ${band_enable:="NO"}
-: ${band_config:="/usr/local/etc/band"}
-: ${band_logfile:="/var/log/band.log"}
-: ${band_args:=""}
+: ${band_enable:=NO}
+: ${band_config:=/usr/local/etc/band}
+: ${band_logfile:=/var/log/band.log}
 
 pidfile="/var/run/${name}.pid"
 band_supervisor_pidfile="/var/run/${name}_daemon.pid"
 procname="/usr/local/sbin/band"
-command="/usr/sbin/daemon"
+command=/usr/sbin/daemon
 command_args="-f -H -p ${pidfile} -P ${band_supervisor_pidfile} -o ${band_logfile} ${procname} -c ${band_config} ${band_args}"
 
-extra_commands="configtest"
-configtest_cmd="band_configtest"
-start_precmd="band_prestart"
+extra_commands=configtest
+configtest_cmd=band_configtest
+start_precmd=band_prestart
 
 band_configtest()
 {

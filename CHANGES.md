@@ -5,6 +5,10 @@
   https://localhost/band; they now default to admin@bsdadmin.org and
   https://github.com/bsdadmin-org/band. `PKG_MAINTAINER` and `PKG_WWW`
   still change them.
+- **The rc script passes rclint.** It has a `desc` line, quotes only
+  what needs quoting, and no longer sets an empty `band_args`. The port's
+  pkg-plist gives band.conf.sample mode 0600 itself
+  (`@sample(root,wheel,0600)`) instead of a chmod in post-install.
 
 # Changes in 0.1.1
 

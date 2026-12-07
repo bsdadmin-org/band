@@ -71,7 +71,6 @@ post-install:
 .for f in band.conf logs.conf actions.conf rules.local
 	\${INSTALL_DATA} \${WRKSRC}/conf/\${f} \${STAGEDIR}\${ETCDIR}/\${f}.sample
 .endfor
-	@\${CHMOD} 0600 \${STAGEDIR}\${ETCDIR}/band.conf.sample
 	\${INSTALL_DATA} \${WRKSRC}/conf/filters.d/* \${STAGEDIR}\${ETCDIR}/filters.d
 	\${INSTALL_DATA} \${WRKSRC}/conf/rules.d/* \${STAGEDIR}\${ETCDIR}/rules.d
 	\${INSTALL_DATA} \${WRKSRC}/newsyslog/band.conf \\
@@ -103,7 +102,10 @@ EOF
 {
 	echo "sbin/band"
 	for f in band.conf logs.conf actions.conf rules.local; do
-		echo "@sample %%ETCDIR%%/$f.sample"
+		case $f in
+		band.conf) echo "@sample(root,wheel,0600) %%ETCDIR%%/$f.sample" ;;
+		*) echo "@sample %%ETCDIR%%/$f.sample" ;;
+		esac
 	done
 	for kind in filters rules; do
 		for f in "$src/conf/$kind.d/"*; do
