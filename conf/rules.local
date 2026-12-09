@@ -62,6 +62,15 @@
 #    action log;
 #}
 
+#enable ssh-invalid-users;
+#override ssh-invalid-users {
+#    log    authlog;
+#    rate   5 in 10m;
+#    action block-ssh bantime 1h;
+#    action log;
+#    repeat factor 1;
+#}
+
 enable ssh-auth-failures;
 #override ssh-auth-failures {
 #    log    authlog;

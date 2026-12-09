@@ -143,10 +143,15 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 	}{
 		// ── sshd ──
 		{"authlog", ssh + "Invalid user honeypot-user from 192.0.2.1 port 50000",
-			map[string]string{"ssh-bad-users": "192.0.2.1"}},
+			map[string]string{"ssh-bad-users": "192.0.2.1", "ssh-invalid-users": "192.0.2.1"}},
 		{"authlog", ssh + "Invalid user Honeypot-User from 2001:db8::1 port 4242",
-			map[string]string{"ssh-bad-users": "2001:db8::1"}},
-		{"authlog", ssh + "Invalid user david from 192.0.2.1 port 50000", none},
+			map[string]string{"ssh-bad-users": "2001:db8::1", "ssh-invalid-users": "2001:db8::1"}},
+		{"authlog", ssh + "Invalid user david from 192.0.2.1 port 50000",
+			map[string]string{"ssh-invalid-users": "192.0.2.1"}},
+		{"authlog", ssh + "Invalid user deploy from 198.51.100.78 port 36920",
+			map[string]string{"ssh-invalid-users": "198.51.100.78"}},
+		{"authlog", ssh + "Invalid user  from 2001:db8::4 port 50000",
+			map[string]string{"ssh-invalid-users": "2001:db8::4"}},
 		{"authlog", ssh + "Failed password for invalid user admin from 192.0.2.1 port 50000 ssh2",
 			map[string]string{"ssh-auth-failures": "192.0.2.1"}},
 		{"authlog", ssh + "Failed password for root from 192.0.2.2 port 50001 ssh2",
@@ -158,7 +163,7 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 		{"authlog", ssh + "error: PAM: Authentication error for illegal user admin from 192.0.2.1", none},
 		{"authlog", ssh + "Accepted publickey for david from 192.0.2.9 port 50000 ssh2: ED25519 SHA256:x", none},
 		{"authlog", ssh + "Invalid user honeypot-user from 10.0.0.1 port 22 from 203.0.113.5 port 50000",
-			map[string]string{"ssh-bad-users": "203.0.113.5"}},
+			map[string]string{"ssh-bad-users": "203.0.113.5", "ssh-invalid-users": "203.0.113.5"}},
 		{"authlog", ssh + "Failed password for invalid user x from 10.0.0.1 port 22 ssh2 from 203.0.113.5 port 50000 ssh2",
 			map[string]string{"ssh-auth-failures": "203.0.113.5"}},
 
@@ -439,7 +444,7 @@ func TestSampleRulesAgainstLogLines(t *testing.T) {
 func TestEverySampleRuleIsTested(t *testing.T) {
 	// Kept in step with TestSampleRulesAgainstLogLines by hand.
 	tested := []string{
-		"ssh-bad-users", "ssh-auth-failures", "mail-bad-users", "mail-auth-failures",
+		"ssh-bad-users", "ssh-invalid-users", "ssh-auth-failures", "mail-bad-users", "mail-auth-failures",
 		"mail-postscreen", "mail-rejects", "web-scanners", "web-excessive-40x",
 		"web-binary-requests", "web-path-traversal",
 		"web-rate-limited", "wordpress-login-failures", "wordpress-xmlrpc",

@@ -1,3 +1,13 @@
+# Unreleased
+
+- **New rule ssh-invalid-users.** Its filter, ssh-invalid-user, matches
+  sshd's "Invalid user NAME from ADDRESS" for any name, where
+  ssh-bad-user matches only names in its bad-users list. On servers that
+  take only keys sshd never logs "Failed password", so ssh-auth-failures
+  never fires and this is the only line a scanner leaves. The rule bans
+  for an hour after 5 such logins in 10 minutes. It is off in the
+  shipped rules.local.
+
 # Changes in 0.1.2
 
 - **mail-bad-users only bans.** The shipped rule no longer sends an
