@@ -1,4 +1,4 @@
-# Unreleased
+# Changes in 0.1.3
 
 - **New rule ssh-invalid-users.** Its filter, ssh-invalid-user, matches
   sshd's "Invalid user NAME from ADDRESS" for any name, where

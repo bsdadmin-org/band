@@ -18,7 +18,7 @@
 #                   DEVELOPING.md, "The FreeBSD port")
 
 PREFIX?=	/usr/local
-VERSION?=	0.1.2
+VERSION?=	0.1.3
 GO?=		go
 PKGDIR?=	packages
 PORTDIR?=	port
